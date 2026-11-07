@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Xcode per-user state (window layout, breakpoints, scheme order)
+xcuserdata/
+*.xcuserstate
+
+# Build output
+DerivedData/
+build/
+
+# Swift Package Manager — Package.resolved stays tracked so builds use the
+# same package versions.
+.build/
+.swiftpm/
