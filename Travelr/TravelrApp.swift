@@ -10,9 +10,11 @@ import SwiftData
 
 @main
 struct TravelrApp: App {
+    @State private var importer = TripImportCoordinator()
+
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            TripIdea.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -26,6 +28,7 @@ struct TravelrApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(importer)
         }
         .modelContainer(sharedModelContainer)
     }

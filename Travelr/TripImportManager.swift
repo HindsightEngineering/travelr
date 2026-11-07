@@ -1,0 +1,203 @@
+import Foundation
+import UIKit
+import Vision
+import PDFKit
+
+/// Errors surfaced to the UI — no silent nil returns.
+nonisolated enum TripImportError: LocalizedError {
+    case unreadableImage
+    case unreadablePDF
+    case unreadableSpreadsheet
+    case nothingFound
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadableImage:       "That image couldn't be read."
+        case .unreadablePDF:         "That PDF couldn't be opened."
+        case .unreadableSpreadsheet: "That spreadsheet couldn't be read. Only CSV, TSV, and .xlsx are supported."
+        case .nothingFound:          "No trip ideas were found in that file."
+        }
+    }
+}
+
+/// One idea read out of a file, not yet saved.
+nonisolated struct ImportedIdea: Sendable {
+    var destination: Destination
+    var needsReview: Bool
+}
+
+/// Full import pipeline, adapted from Coriander's ImportManager:
+/// file in → text (+ page image) → trip ideas out.
+///
+///  • Spreadsheets are read row-by-row by SpreadsheetTripReader — no
+///    model needed when the columns are labeled.
+///  • PDFs and photos go through the same text extraction Coriander uses
+///    (embedded text layer, falling back to Vision OCR), then
+///    AITripAnalyzer reads the page image and text together.
+///
+/// CONCURRENCY: `nonisolated` static methods run on the cooperative pool,
+/// not the main actor (this target defaults to MainActor isolation), so
+/// PDF rasterizing, OCR, and spreadsheet parsing stay off the main thread.
+/// The caller inserts the results on the main actor.
+nonisolated enum TripImportManager {
+
+    static func importFile(at url: URL,
+                           kind: TripFolder.FileKind) async throws -> [ImportedIdea] {
+        let fallbackName = url.deletingPathExtension().lastPathComponent
+        switch kind {
+        case .spreadsheet:
+            return try await importSpreadsheet(at: url, fallbackName: fallbackName)
+        case .pdf:
+            guard let data = try? Data(contentsOf: url) else { throw TripImportError.unreadablePDF }
+            return try await importPDF(data: data, fallbackName: fallbackName)
+        case .image:
+            guard let data = try? Data(contentsOf: url) else { throw TripImportError.unreadableImage }
+            return try await importPhoto(data: data, fallbackName: fallbackName)
+        }
+    }
+
+    // MARK: - Spreadsheet import
+
+    static func importSpreadsheet(at url: URL,
+                                  fallbackName: String) async throws -> [ImportedIdea] {
+        let sheets = try SpreadsheetTripReader.readSheets(at: url)
+
+        var ideas: [ImportedIdea] = []
+        var unlabeledText: [String] = []
+        for rows in sheets {
+            if let mapped = TripRowMapper.map(rows: rows) {
+                ideas += mapped
+            } else {
+                // No recognizable header row — hand the sheet to the model
+                // as plain text rather than dropping it.
+                unlabeledText.append(rows.map { $0.joined(separator: " | ") }
+                                         .joined(separator: "\n"))
+            }
+        }
+
+        if !unlabeledText.isEmpty {
+            let text = unlabeledText.joined(separator: "\n\n")
+            ideas += await analyzed(image: nil, text: text, fallbackName: fallbackName)
+        }
+
+        guard !ideas.isEmpty else { throw TripImportError.nothingFound }
+        return ideas
+    }
+
+    // MARK: - Photo import
+
+    static func importPhoto(data: Data, fallbackName: String) async throws -> [ImportedIdea] {
+        guard let image = UIImage(data: data), let cgImage = image.cgImage else {
+            throw TripImportError.unreadableImage
+        }
+        let text = await recognizeText(in: cgImage)
+        return await analyzed(image: cgImage, text: text, fallbackName: fallbackName)
+    }
+
+    // MARK: - PDF import
+
+    static func importPDF(data: Data, fallbackName: String) async throws -> [ImportedIdea] {
+        guard let doc = PDFDocument(data: data) else {
+            throw TripImportError.unreadablePDF
+        }
+
+        // Strategy 1: the embedded text layer. Instant, exact — works for
+        // any digitally produced PDF.
+        var text = doc.string ?? ""
+
+        // Strategy 2: fewer than ~40 chars of text layer almost always means
+        // a scan. Rasterize pages and OCR them instead.
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).count < 40 {
+            text = await ocrScannedPDF(doc)
+        }
+
+        // Page 1 rasterized large enough for the model to read, same as
+        // Coriander. Later pages still reach it through the text.
+        let pageImage = doc.page(at: 0)?
+            .thumbnail(of: CGSize(width: 1200, height: 1600), for: .mediaBox)
+            .cgImage
+        return await analyzed(image: pageImage, text: text, fallbackName: fallbackName)
+    }
+
+    // MARK: - Model pass, with a floor
+
+    /// The model's reading when Apple Intelligence is available. Otherwise
+    /// one idea named after the file, holding the text it found, flagged
+    /// for review — so nothing in the folder silently vanishes.
+    private static func analyzed(image: CGImage?, text: String,
+                                 fallbackName: String) async -> [ImportedIdea] {
+        if let ideas = await AITripAnalyzer.analyze(image: image, text: text),
+           !ideas.isEmpty {
+            return ideas
+        }
+
+        let summary = text
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .prefix(4)
+            .joined(separator: " ")
+        let destination = Destination(
+            id: UUID().uuidString,
+            name: fallbackName,
+            region: "",
+            summary: String(summary.prefix(280)),
+            tripTypes: [],
+            monthFit: [:],
+            kidFriendly: false,
+            permitRequired: false,
+            driveableHint: false,
+            budgetTier: 2,
+            whyNow: "",
+            coordinate: nil)
+        return [ImportedIdea(destination: destination, needsReview: true)]
+    }
+
+    // MARK: - Vision OCR (from Coriander's ImportManager)
+
+    /// Wraps VNRecognizeTextRequest in async/await. Every path resumes the
+    /// continuation exactly once — a `try?` around `perform` once leaked it
+    /// in Coriander and hung the import forever.
+    private static func recognizeText(in cgImage: CGImage) async -> String {
+        await withCheckedContinuation { continuation in
+            let request = VNRecognizeTextRequest { request, error in
+                guard error == nil else {
+                    continuation.resume(returning: "")
+                    return
+                }
+                let observations = request.results as? [VNRecognizedTextObservation] ?? []
+                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                continuation.resume(returning: lines.joined(separator: "\n"))
+            }
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+
+            // perform() is synchronous and can take seconds — run it on a
+            // background queue rather than blocking a cooperative thread.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let handler = VNImageRequestHandler(cgImage: cgImage)
+                do {
+                    try handler.perform([request])
+                    // Success path resumes inside the request callback above.
+                } catch {
+                    // Failure path resumes HERE — the callback will not fire.
+                    continuation.resume(returning: "")
+                }
+            }
+        }
+    }
+
+    /// OCR fallback for scanned PDFs: rasterize each page and run text
+    /// recognition. The page cap keeps a long scanned guidebook from
+    /// taking minutes.
+    private static func ocrScannedPDF(_ doc: PDFDocument, maxPages: Int = 10) async -> String {
+        var pages: [String] = []
+        for i in 0..<min(doc.pageCount, maxPages) {
+            guard let cgImage = doc.page(at: i)?
+                .thumbnail(of: CGSize(width: 1200, height: 1600), for: .mediaBox)
+                .cgImage else { continue }
+            pages.append(await recognizeText(in: cgImage))
+        }
+        return pages.joined(separator: "\n")
+    }
+}
