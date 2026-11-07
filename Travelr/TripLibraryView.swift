@@ -69,7 +69,7 @@ struct TripLibraryView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add Trip Idea", systemImage: "plus") {
-                    router.showQuickAdd = true
+                    router.open(.addIdea)
                 }
             }
             ToolbarItem(placement: .secondaryAction) {
@@ -133,7 +133,7 @@ struct TripLibraryView: View {
             } description: {
                 Text("Add a trip idea, choose a trip folder in Settings, or start with the sample trips. Until then, recommendations use the samples.")
             } actions: {
-                Button("Add Trip Idea") { router.showQuickAdd = true }
+                Button("Add Trip Idea") { router.open(.addIdea) }
                     .buttonStyle(.borderedProminent)
                 Button("Add Sample Trips") { addSampleTrips() }
             }

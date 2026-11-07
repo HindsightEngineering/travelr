@@ -29,6 +29,7 @@ struct TravelrApp: App {
         WindowGroup {
             ContentView()
                 .environment(importer)
+                .environment(AppRouter.shared)
         }
         .modelContainer(sharedModelContainer)
     }

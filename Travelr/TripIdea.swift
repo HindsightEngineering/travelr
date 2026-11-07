@@ -23,6 +23,13 @@ final class TripIdea {
     var latitude: Double? = nil
     var longitude: Double? = nil
 
+    /// The person's own notes — what the trip planner builds from.
+    var notes: String = ""
+    /// Practical tips from the trip planner.
+    var planningTips: [String] = []
+    /// Web pages the planner used (Claude + web search only).
+    var sourceLinks: [String] = []
+
     /// Path relative to the trip folder; empty for ideas added by hand.
     var sourceFile: String = ""
     /// The import couldn't fill in everything the recommender needs (trip

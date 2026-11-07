@@ -184,3 +184,120 @@ struct SpreadsheetTests {
                 == TripIdea.dedupKey(name: "puerto vallarta", region: "jalisco mexico"))
     }
 }
+
+// MARK: - Trip planner
+
+struct ClaudePlannerTests {
+
+    /// A trimmed-down real response shape: thinking, a web search, its
+    /// results, then the save_trip_plan tool call.
+    private let response = """
+    {
+      "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+      "stop_reason": "tool_use",
+      "content": [
+        {"type": "thinking", "thinking": "", "signature": "sig"},
+        {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search",
+         "input": {"query": "Lost Coast Trail best time permits"}},
+        {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1",
+         "content": [
+           {"type": "web_search_result", "url": "https://www.blm.gov/lost-coast", "title": "BLM"},
+           {"type": "web_search_result", "url": "https://example.com/tides", "title": "Tides"}
+         ]},
+        {"type": "tool_use", "id": "toolu_1", "name": "save_trip_plan",
+         "input": {
+           "name": "Lost Coast Trail", "region": "Northern California",
+           "summary": "Three days of wild coastline.",
+           "trip_types": ["Backpacking", "Beach", "Spaceflight"],
+           "best_months": [6, 7, 8, 9], "ok_months": [5, 9, 10],
+           "kid_friendly": false, "permit_required": true, "budget_tier": 1,
+           "why_now": "Dry trail and calmer surf.",
+           "latitude": 40.02, "longitude": -124.07,
+           "tips": ["Book the permit early", "Carry a tide table", "Bring a bear canister", "Pack layers", "Extra"]
+         }}
+      ]
+    }
+    """
+
+    @Test func parsesPlanAndSources() throws {
+        let parsed = try ClaudeTripPlanner.parse(Data(response.utf8))
+        #expect(parsed.stopReason == "tool_use")
+        #expect(parsed.sources == ["https://www.blm.gov/lost-coast", "https://example.com/tides"])
+
+        let input = try #require(parsed.planInput)
+        let plan = try ClaudeTripPlanner.decodePlan(input)
+        let d = plan.destination
+        #expect(d.name == "Lost Coast Trail")
+        // Unknown types are dropped rather than failing the whole plan.
+        #expect(d.tripTypes == [.backpacking, .beach])
+        // Best wins when a month is in both lists.
+        #expect(d.fit(forMonth: 9) == .prime)
+        #expect(d.fit(forMonth: 5) == .shoulder)
+        #expect(d.permitRequired)
+        #expect(d.coordinate == Coordinate(latitude: 40.02, longitude: -124.07))
+        #expect(plan.tips.count == 4)
+    }
+
+    @Test func pausedTurnHasNoPlan() throws {
+        let paused = """
+        {"stop_reason": "pause_turn", "content": [
+          {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "x"}}
+        ]}
+        """
+        let parsed = try ClaudeTripPlanner.parse(Data(paused.utf8))
+        #expect(parsed.stopReason == "pause_turn")
+        #expect(parsed.planInput == nil)
+        #expect(parsed.content.count == 1)   // echoed back unchanged to resume
+    }
+
+    @Test func searchErrorIsNotASource() throws {
+        let failed = """
+        {"stop_reason": "end_turn", "content": [
+          {"type": "web_search_tool_result", "tool_use_id": "s1",
+           "content": {"type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"}}
+        ]}
+        """
+        #expect(try ClaudeTripPlanner.parse(Data(failed.utf8)).sources.isEmpty)
+    }
+
+    @Test func nullCoordinatesAreAllowed() throws {
+        let input = """
+        {"name": "Somewhere", "region": "", "summary": "", "trip_types": [], "best_months": [],
+         "ok_months": [], "kid_friendly": true, "permit_required": false, "budget_tier": 9,
+         "why_now": "", "latitude": null, "longitude": null, "tips": []}
+        """
+        let plan = try ClaudeTripPlanner.decodePlan(Data(input.utf8))
+        #expect(plan.destination.coordinate == nil)
+        #expect(plan.destination.budgetTier == 3)   // clamped
+    }
+
+    @Test func promptIncludesExistingDetails() {
+        let existing = Destination(id: "x", name: "Zion", region: "Utah", summary: "",
+                                   tripTypes: [.backpacking], monthFit: [4: .prime],
+                                   kidFriendly: false, permitRequired: false, driveableHint: false,
+                                   budgetTier: 2, whyNow: "", coordinate: nil)
+        let prompt = TripPlanner.prompt(notes: "  Narrows hike  ", existing: existing)
+        #expect(prompt.hasPrefix("Trip notes from the traveler:\nNarrows hike"))
+        #expect(prompt.contains("Name: Zion"))
+        #expect(prompt.contains("Best months: 4"))
+        #expect(!TripPlanner.prompt(notes: "Zion", existing: nil).contains("Already saved"))
+    }
+}
+
+@MainActor
+struct AppRouterTests {
+
+    @Test func deepLinksOpenScreens() {
+        let router = AppRouter()
+        router.handle(URL(string: "travelr://trips")!)
+        #expect(router.selectedTab == .trips)
+
+        router.showSettings = true
+        router.handle(URL(string: "travelr://add-idea")!)
+        #expect(router.showQuickAdd)
+        #expect(!router.showSettings)   // never two sheets at once
+
+        router.handle(URL(string: "https://example.com/finder")!)
+        #expect(router.selectedTab == .trips)   // other schemes ignored
+    }
+}

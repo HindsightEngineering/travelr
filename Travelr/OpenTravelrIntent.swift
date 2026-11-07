@@ -21,7 +21,7 @@ nonisolated enum TravelrScreen: String, AppEnum {
 
 /// Opens Travelr to a screen. Backs the Action Button / Control Center
 /// control, the Shortcuts actions, and Siri phrases.
-nonisolated struct OpenTravelrIntent: OpenIntent {
+struct OpenTravelrIntent: OpenIntent {
     static let title: LocalizedStringResource = "Open Travelr"
     static let description = IntentDescription("Opens Travelr to add a trip idea, browse your trips, or find a trip.")
 
@@ -34,7 +34,8 @@ nonisolated struct OpenTravelrIntent: OpenIntent {
         self.target = screen
     }
 
-    func perform() async throws -> some IntentResult {
+    // perform() isn't main-actor work by contract — hop explicitly below.
+    nonisolated func perform() async throws -> some IntentResult {
         #if !WIDGET_EXTENSION
         let screen = target
         await MainActor.run { AppRouter.shared.open(screen) }

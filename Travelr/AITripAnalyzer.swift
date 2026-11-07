@@ -120,7 +120,8 @@ nonisolated enum AITripAnalyzer {
         }
     }
 
-    private static func importedIdea(from a: TripIdeaAnalysis) -> ImportedIdea {
+    /// Also used by TripPlanner, which asks for the same fields.
+    static func importedIdea(from a: TripIdeaAnalysis) -> ImportedIdea {
         let types = a.tripTypes.compactMap(TripType.init(rawValue:))
         let fit = Destination.monthFit(prime: a.bestMonths, shoulder: a.okMonths)
         let destination = Destination(

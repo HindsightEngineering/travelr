@@ -305,13 +305,14 @@ nonisolated enum TripRowMapper {
         }
     }
 
+    /// nil = blank or unrecognized, so the caller's default applies.
     static func parseBool(_ text: String) -> Bool? {
+        // Checkmark glyphs normalize to "", so look at the raw text first.
+        if text.contains("✓") || text.contains("✔") { return true }
         switch normalize(text) {
         case "yes", "y", "true", "1", "x", "ok", "sure": return true
-        case "no", "n", "false", "0", "": return text.isEmpty ? nil : false
-        default:
-            // Checkmark glyphs normalize to "" — look at the raw text.
-            return text.contains("✓") || text.contains("✔") ? true : nil
+        case "no", "n", "false", "0": return false
+        default: return nil
         }
     }
 

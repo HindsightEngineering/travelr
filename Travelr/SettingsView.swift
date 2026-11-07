@@ -24,6 +24,11 @@ struct SettingsView: View {
     @State private var showFolderPicker = false
     @State private var folderError: String?
 
+    // Trip planner
+    @AppStorage(PlannerEngine.storageKey) private var engineRaw = PlannerEngine.onDevice.rawValue
+    @State private var apiKeyDraft = ""
+    @State private var hasAPIKey = KeychainStore.string(for: ClaudeTripPlanner.keychainAccount) != nil
+
     @Query private var ideas: [TripIdea]
 
     var body: some View {
@@ -31,6 +36,7 @@ struct SettingsView: View {
             Form {
                 homeSection
                 driveLimitSection
+                plannerSection
                 folderSection
 
                 Section {
@@ -152,6 +158,51 @@ struct SettingsView: View {
         .disabled(!homeIsSet)
     }
 
+    // MARK: Trip planner
+
+    private var plannerSection: some View {
+        let engine = PlannerEngine(rawValue: engineRaw) ?? .onDevice
+        return Section {
+            Picker("Plan With", selection: $engineRaw) {
+                ForEach(PlannerEngine.allCases) { engine in
+                    Text(engine.title).tag(engine.rawValue)
+                }
+            }
+
+            if engine == .claude {
+                if hasAPIKey {
+                    LabeledContent("Anthropic API Key") {
+                        Label("Saved", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                    Button("Remove API Key", role: .destructive) {
+                        KeychainStore.set(nil, for: ClaudeTripPlanner.keychainAccount)
+                        hasAPIKey = false
+                    }
+                } else {
+                    SecureField("Anthropic API key", text: $apiKeyDraft)
+                        .textContentType(.password)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("Save API Key") {
+                        let key = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        hasAPIKey = KeychainStore.set(key, for: ClaudeTripPlanner.keychainAccount)
+                        apiKeyDraft = ""
+                    }
+                    .disabled(apiKeyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        } header: {
+            Text("Trip Planner")
+        } footer: {
+            if engine == .claude && !hasAPIKey {
+                Text(engine.detail + " Create a key at console.anthropic.com. It's stored in this iPhone's Keychain.")
+            } else {
+                Text(engine.detail)
+            }
+        }
+    }
+
     // MARK: Folder
 
     private var folderSection: some View {
@@ -199,5 +250,6 @@ struct SettingsView: View {
 #Preview {
     SettingsView()
         .environment(TripImportCoordinator())
+        .environment(AppRouter.shared)
         .modelContainer(for: TripIdea.self, inMemory: true)
 }

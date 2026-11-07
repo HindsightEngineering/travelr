@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
-import Vision
+// The OCR request is created here and handed to exactly one background
+// queue (see recognizeText), so Vision's missing Sendable marks are safe.
+@preconcurrency import Vision
 import PDFKit
 
 /// Errors surfaced to the UI — no silent nil returns.

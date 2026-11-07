@@ -7,6 +7,42 @@ struct ContentView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TripImportCoordinator.self) private var importer
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        TabView(selection: $router.selectedTab) {
+            Tab("Find", systemImage: "magnifyingglass", value: AppTab.finder) {
+                TripFinderView()
+            }
+            Tab("Trips", systemImage: "map", value: AppTab.trips) {
+                NavigationStack {
+                    TripLibraryView()
+                }
+            }
+        }
+        .sheet(isPresented: $router.showSettings) {
+            SettingsView()
+        }
+        .sheet(isPresented: $router.showQuickAdd) {
+            QuickAddView()
+        }
+        // Settings presents the import UI itself while it's open; Quick Add
+        // just makes it wait.
+        .tripImportUI(importer, isActive: !router.isPresentingSheet)
+        .onOpenURL { router.handle($0) }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active {
+                Task { await importer.checkFolder(context: context) }
+            }
+        }
+    }
+}
+
+// MARK: - Trip Finder
+
+struct TripFinderView: View {
+    @Environment(AppRouter.self) private var router
     @Query private var ideas: [TripIdea]
 
     @AppStorage(HomeSettings.latitudeKey) private var homeLatitude = 0.0
@@ -20,7 +56,6 @@ struct ContentView: View {
     @State private var preferDriveable = false
     @State private var results: [ScoredDestination] = []
     @State private var showResults = false
-    @State private var showSettings = false
 
     private let monthNames = Calendar.current.shortMonthSymbols
 
@@ -51,15 +86,34 @@ struct ContentView: View {
                     .disabled(selectedMonths.isEmpty || selectedTypes.isEmpty)
                 } footer: {
                     if ideas.isEmpty {
-                        Text("Using sample trips. Choose a trip folder in Settings to use your own ideas.")
+                        Text("Using sample trips. Add your own ideas, or choose a trip folder in Settings.")
                     }
+                }
+
+                Section {
+                    Button("Add Trip Idea", systemImage: "plus.circle.fill") {
+                        router.open(.addIdea)
+                    }
+                } footer: {
+                    Text("Jot down a few words — the trip planner fills in the rest.")
                 }
             }
             .navigationTitle("Trip Finder")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Reset", role: .destructive) {
+                        resetFilters()
+                    }
+                    .disabled(!hasSelections)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Trip Idea", systemImage: "plus") {
+                        router.open(.addIdea)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Settings", systemImage: "gearshape") {
-                        showSettings = true
+                        router.showSettings = true
                     }
                 }
             }
@@ -67,15 +121,18 @@ struct ContentView: View {
                 ResultsView(results: results)
             }
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-        }
-        // Settings presents the import UI itself while it's open.
-        .tripImportUI(importer, isActive: !showSettings)
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active {
-                Task { await importer.checkFolder(context: context) }
-            }
+    }
+
+    private var hasSelections: Bool {
+        !selectedMonths.isEmpty || !selectedTypes.isEmpty || kidsComing || preferDriveable
+    }
+
+    private func resetFilters() {
+        withAnimation {
+            selectedMonths = []
+            selectedTypes = []
+            kidsComing = false
+            preferDriveable = false
         }
     }
 
@@ -225,5 +282,6 @@ struct DestinationCard: View {
 #Preview {
     ContentView()
         .environment(TripImportCoordinator())
+        .environment(AppRouter.shared)
         .modelContainer(for: TripIdea.self, inMemory: true)
 }
