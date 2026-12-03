@@ -1,0 +1,1194 @@
+{
+  "header": {
+    "version": 1,
+    "lastVerified": "2026-12-02",
+    "sources": [
+      {
+        "title": "Curated major airports (coordinates rounded to ~1 km)",
+        "url": "https://www.iata.org/en/publications/directories/code-search/",
+        "publisher": "IATA code search"
+      }
+    ]
+  },
+  "airports": [
+    {
+      "iata": "SAN",
+      "name": "San Diego International",
+      "city": "San Diego",
+      "country": "US",
+      "latitude": 32.7338,
+      "longitude": -117.1933,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "LAX",
+      "name": "Los Angeles International",
+      "city": "Los Angeles",
+      "country": "US",
+      "latitude": 33.9416,
+      "longitude": -118.4085,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "SNA",
+      "name": "John Wayne",
+      "city": "Santa Ana",
+      "country": "US",
+      "latitude": 33.6762,
+      "longitude": -117.8675,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "ONT",
+      "name": "Ontario International",
+      "city": "Ontario",
+      "country": "US",
+      "latitude": 34.056,
+      "longitude": -117.6012,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "BUR",
+      "name": "Hollywood Burbank",
+      "city": "Burbank",
+      "country": "US",
+      "latitude": 34.2007,
+      "longitude": -118.3587,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "LGB",
+      "name": "Long Beach",
+      "city": "Long Beach",
+      "country": "US",
+      "latitude": 33.8177,
+      "longitude": -118.1516,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "PSP",
+      "name": "Palm Springs International",
+      "city": "Palm Springs",
+      "country": "US",
+      "latitude": 33.8297,
+      "longitude": -116.5067,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "SFO",
+      "name": "San Francisco International",
+      "city": "San Francisco",
+      "country": "US",
+      "latitude": 37.6213,
+      "longitude": -122.379,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "OAK",
+      "name": "Oakland International",
+      "city": "Oakland",
+      "country": "US",
+      "latitude": 37.7126,
+      "longitude": -122.2197,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "SJC",
+      "name": "San José Mineta International",
+      "city": "San Jose",
+      "country": "US",
+      "latitude": 37.3639,
+      "longitude": -121.9289,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "SMF",
+      "name": "Sacramento International",
+      "city": "Sacramento",
+      "country": "US",
+      "latitude": 38.6951,
+      "longitude": -121.5908,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "RNO",
+      "name": "Reno–Tahoe International",
+      "city": "Reno",
+      "country": "US",
+      "latitude": 39.4991,
+      "longitude": -119.7681,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "MMH",
+      "name": "Mammoth Yosemite",
+      "city": "Mammoth Lakes",
+      "country": "US",
+      "latitude": 37.6241,
+      "longitude": -118.8378,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "LAS",
+      "name": "Harry Reid International",
+      "city": "Las Vegas",
+      "country": "US",
+      "latitude": 36.084,
+      "longitude": -115.1537,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "PDX",
+      "name": "Portland International",
+      "city": "Portland",
+      "country": "US",
+      "latitude": 45.5898,
+      "longitude": -122.5951,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "SEA",
+      "name": "Seattle–Tacoma International",
+      "city": "Seattle",
+      "country": "US",
+      "latitude": 47.4502,
+      "longitude": -122.3088,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "PHX",
+      "name": "Phoenix Sky Harbor",
+      "city": "Phoenix",
+      "country": "US",
+      "latitude": 33.4352,
+      "longitude": -112.0101,
+      "timeZoneID": "America/Phoenix"
+    },
+    {
+      "iata": "TUS",
+      "name": "Tucson International",
+      "city": "Tucson",
+      "country": "US",
+      "latitude": 32.1161,
+      "longitude": -110.941,
+      "timeZoneID": "America/Phoenix"
+    },
+    {
+      "iata": "SLC",
+      "name": "Salt Lake City International",
+      "city": "Salt Lake City",
+      "country": "US",
+      "latitude": 40.7899,
+      "longitude": -111.9791,
+      "timeZoneID": "America/Denver"
+    },
+    {
+      "iata": "DEN",
+      "name": "Denver International",
+      "city": "Denver",
+      "country": "US",
+      "latitude": 39.8561,
+      "longitude": -104.6737,
+      "timeZoneID": "America/Denver"
+    },
+    {
+      "iata": "BOI",
+      "name": "Boise",
+      "city": "Boise",
+      "country": "US",
+      "latitude": 43.5644,
+      "longitude": -116.2228,
+      "timeZoneID": "America/Boise"
+    },
+    {
+      "iata": "JAC",
+      "name": "Jackson Hole",
+      "city": "Jackson",
+      "country": "US",
+      "latitude": 43.6073,
+      "longitude": -110.7377,
+      "timeZoneID": "America/Denver"
+    },
+    {
+      "iata": "ANC",
+      "name": "Ted Stevens Anchorage International",
+      "city": "Anchorage",
+      "country": "US",
+      "latitude": 61.1743,
+      "longitude": -149.9963,
+      "timeZoneID": "America/Anchorage"
+    },
+    {
+      "iata": "HNL",
+      "name": "Daniel K. Inouye International",
+      "city": "Honolulu",
+      "country": "US",
+      "latitude": 21.3187,
+      "longitude": -157.9225,
+      "timeZoneID": "Pacific/Honolulu"
+    },
+    {
+      "iata": "OGG",
+      "name": "Kahului",
+      "city": "Kahului, Maui",
+      "country": "US",
+      "latitude": 20.8986,
+      "longitude": -156.4305,
+      "timeZoneID": "Pacific/Honolulu"
+    },
+    {
+      "iata": "KOA",
+      "name": "Ellison Onizuka Kona International",
+      "city": "Kailua-Kona",
+      "country": "US",
+      "latitude": 19.7388,
+      "longitude": -156.0456,
+      "timeZoneID": "Pacific/Honolulu"
+    },
+    {
+      "iata": "LIH",
+      "name": "Lihue",
+      "city": "Lihue, Kauai",
+      "country": "US",
+      "latitude": 21.976,
+      "longitude": -159.339,
+      "timeZoneID": "Pacific/Honolulu"
+    },
+    {
+      "iata": "DFW",
+      "name": "Dallas/Fort Worth International",
+      "city": "Dallas",
+      "country": "US",
+      "latitude": 32.8998,
+      "longitude": -97.0403,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "AUS",
+      "name": "Austin–Bergstrom International",
+      "city": "Austin",
+      "country": "US",
+      "latitude": 30.1975,
+      "longitude": -97.6664,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "IAH",
+      "name": "George Bush Intercontinental",
+      "city": "Houston",
+      "country": "US",
+      "latitude": 29.9902,
+      "longitude": -95.3368,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "MSY",
+      "name": "Louis Armstrong New Orleans International",
+      "city": "New Orleans",
+      "country": "US",
+      "latitude": 29.9934,
+      "longitude": -90.258,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "ORD",
+      "name": "O'Hare International",
+      "city": "Chicago",
+      "country": "US",
+      "latitude": 41.9742,
+      "longitude": -87.9073,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "MSP",
+      "name": "Minneapolis–Saint Paul International",
+      "city": "Minneapolis",
+      "country": "US",
+      "latitude": 44.8848,
+      "longitude": -93.2223,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "BNA",
+      "name": "Nashville International",
+      "city": "Nashville",
+      "country": "US",
+      "latitude": 36.1263,
+      "longitude": -86.6774,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "ATL",
+      "name": "Hartsfield–Jackson Atlanta International",
+      "city": "Atlanta",
+      "country": "US",
+      "latitude": 33.6407,
+      "longitude": -84.4277,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "MCO",
+      "name": "Orlando International",
+      "city": "Orlando",
+      "country": "US",
+      "latitude": 28.4312,
+      "longitude": -81.3081,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "MIA",
+      "name": "Miami International",
+      "city": "Miami",
+      "country": "US",
+      "latitude": 25.7959,
+      "longitude": -80.287,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "FLL",
+      "name": "Fort Lauderdale–Hollywood International",
+      "city": "Fort Lauderdale",
+      "country": "US",
+      "latitude": 26.0742,
+      "longitude": -80.1506,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "TPA",
+      "name": "Tampa International",
+      "city": "Tampa",
+      "country": "US",
+      "latitude": 27.9755,
+      "longitude": -82.5332,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "CLT",
+      "name": "Charlotte Douglas International",
+      "city": "Charlotte",
+      "country": "US",
+      "latitude": 35.214,
+      "longitude": -80.9431,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "DCA",
+      "name": "Ronald Reagan Washington National",
+      "city": "Washington",
+      "country": "US",
+      "latitude": 38.8512,
+      "longitude": -77.0402,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "IAD",
+      "name": "Washington Dulles International",
+      "city": "Washington",
+      "country": "US",
+      "latitude": 38.9531,
+      "longitude": -77.4565,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "BWI",
+      "name": "Baltimore/Washington International",
+      "city": "Baltimore",
+      "country": "US",
+      "latitude": 39.1774,
+      "longitude": -76.6684,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "PHL",
+      "name": "Philadelphia International",
+      "city": "Philadelphia",
+      "country": "US",
+      "latitude": 39.8744,
+      "longitude": -75.2424,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "JFK",
+      "name": "John F. Kennedy International",
+      "city": "New York",
+      "country": "US",
+      "latitude": 40.6413,
+      "longitude": -73.7781,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "LGA",
+      "name": "LaGuardia",
+      "city": "New York",
+      "country": "US",
+      "latitude": 40.7769,
+      "longitude": -73.874,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "EWR",
+      "name": "Newark Liberty International",
+      "city": "Newark",
+      "country": "US",
+      "latitude": 40.6895,
+      "longitude": -74.1745,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "BOS",
+      "name": "Logan International",
+      "city": "Boston",
+      "country": "US",
+      "latitude": 42.3656,
+      "longitude": -71.0096,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "DTW",
+      "name": "Detroit Metropolitan",
+      "city": "Detroit",
+      "country": "US",
+      "latitude": 42.2162,
+      "longitude": -83.3554,
+      "timeZoneID": "America/Detroit"
+    },
+    {
+      "iata": "YVR",
+      "name": "Vancouver International",
+      "city": "Vancouver",
+      "country": "CA",
+      "latitude": 49.1967,
+      "longitude": -123.1815,
+      "timeZoneID": "America/Vancouver"
+    },
+    {
+      "iata": "YYC",
+      "name": "Calgary International",
+      "city": "Calgary",
+      "country": "CA",
+      "latitude": 51.1215,
+      "longitude": -114.0076,
+      "timeZoneID": "America/Edmonton"
+    },
+    {
+      "iata": "YYZ",
+      "name": "Toronto Pearson International",
+      "city": "Toronto",
+      "country": "CA",
+      "latitude": 43.6777,
+      "longitude": -79.6248,
+      "timeZoneID": "America/Toronto"
+    },
+    {
+      "iata": "YUL",
+      "name": "Montréal–Trudeau International",
+      "city": "Montreal",
+      "country": "CA",
+      "latitude": 45.4706,
+      "longitude": -73.7408,
+      "timeZoneID": "America/Toronto"
+    },
+    {
+      "iata": "MEX",
+      "name": "Mexico City International",
+      "city": "Mexico City",
+      "country": "MX",
+      "latitude": 19.4361,
+      "longitude": -99.0719,
+      "timeZoneID": "America/Mexico_City"
+    },
+    {
+      "iata": "CUN",
+      "name": "Cancún International",
+      "city": "Cancún",
+      "country": "MX",
+      "latitude": 21.0365,
+      "longitude": -86.8771,
+      "timeZoneID": "America/Cancun"
+    },
+    {
+      "iata": "SJD",
+      "name": "Los Cabos International",
+      "city": "San José del Cabo",
+      "country": "MX",
+      "latitude": 23.1518,
+      "longitude": -109.7215,
+      "timeZoneID": "America/Mazatlan"
+    },
+    {
+      "iata": "PVR",
+      "name": "Puerto Vallarta International",
+      "city": "Puerto Vallarta",
+      "country": "MX",
+      "latitude": 20.6801,
+      "longitude": -105.2544,
+      "timeZoneID": "America/Mexico_City"
+    },
+    {
+      "iata": "TIJ",
+      "name": "Tijuana International",
+      "city": "Tijuana",
+      "country": "MX",
+      "latitude": 32.5411,
+      "longitude": -116.9701,
+      "timeZoneID": "America/Tijuana"
+    },
+    {
+      "iata": "SJO",
+      "name": "Juan Santamaría International",
+      "city": "San José",
+      "country": "CR",
+      "latitude": 9.9939,
+      "longitude": -84.2088,
+      "timeZoneID": "America/Costa_Rica"
+    },
+    {
+      "iata": "LIR",
+      "name": "Guanacaste",
+      "city": "Liberia",
+      "country": "CR",
+      "latitude": 10.5933,
+      "longitude": -85.5444,
+      "timeZoneID": "America/Costa_Rica"
+    },
+    {
+      "iata": "LHR",
+      "name": "Heathrow",
+      "city": "London",
+      "country": "GB",
+      "latitude": 51.47,
+      "longitude": -0.4543,
+      "timeZoneID": "Europe/London"
+    },
+    {
+      "iata": "LGW",
+      "name": "Gatwick",
+      "city": "London",
+      "country": "GB",
+      "latitude": 51.1537,
+      "longitude": -0.1821,
+      "timeZoneID": "Europe/London"
+    },
+    {
+      "iata": "EDI",
+      "name": "Edinburgh",
+      "city": "Edinburgh",
+      "country": "GB",
+      "latitude": 55.95,
+      "longitude": -3.3725,
+      "timeZoneID": "Europe/London"
+    },
+    {
+      "iata": "DUB",
+      "name": "Dublin",
+      "city": "Dublin",
+      "country": "IE",
+      "latitude": 53.4264,
+      "longitude": -6.2499,
+      "timeZoneID": "Europe/Dublin"
+    },
+    {
+      "iata": "KEF",
+      "name": "Keflavík International",
+      "city": "Reykjavík",
+      "country": "IS",
+      "latitude": 63.985,
+      "longitude": -22.6056,
+      "timeZoneID": "Atlantic/Reykjavik"
+    },
+    {
+      "iata": "CDG",
+      "name": "Charles de Gaulle",
+      "city": "Paris",
+      "country": "FR",
+      "latitude": 49.0097,
+      "longitude": 2.5479,
+      "timeZoneID": "Europe/Paris"
+    },
+    {
+      "iata": "NCE",
+      "name": "Nice Côte d'Azur",
+      "city": "Nice",
+      "country": "FR",
+      "latitude": 43.6584,
+      "longitude": 7.2159,
+      "timeZoneID": "Europe/Paris"
+    },
+    {
+      "iata": "AMS",
+      "name": "Amsterdam Schiphol",
+      "city": "Amsterdam",
+      "country": "NL",
+      "latitude": 52.3105,
+      "longitude": 4.7683,
+      "timeZoneID": "Europe/Amsterdam"
+    },
+    {
+      "iata": "FRA",
+      "name": "Frankfurt",
+      "city": "Frankfurt",
+      "country": "DE",
+      "latitude": 50.0379,
+      "longitude": 8.5622,
+      "timeZoneID": "Europe/Berlin"
+    },
+    {
+      "iata": "MUC",
+      "name": "Munich",
+      "city": "Munich",
+      "country": "DE",
+      "latitude": 48.3537,
+      "longitude": 11.775,
+      "timeZoneID": "Europe/Berlin"
+    },
+    {
+      "iata": "ZRH",
+      "name": "Zurich",
+      "city": "Zurich",
+      "country": "CH",
+      "latitude": 47.4582,
+      "longitude": 8.5555,
+      "timeZoneID": "Europe/Zurich"
+    },
+    {
+      "iata": "GVA",
+      "name": "Geneva",
+      "city": "Geneva",
+      "country": "CH",
+      "latitude": 46.2381,
+      "longitude": 6.109,
+      "timeZoneID": "Europe/Zurich"
+    },
+    {
+      "iata": "VIE",
+      "name": "Vienna International",
+      "city": "Vienna",
+      "country": "AT",
+      "latitude": 48.1103,
+      "longitude": 16.5697,
+      "timeZoneID": "Europe/Vienna"
+    },
+    {
+      "iata": "INN",
+      "name": "Innsbruck",
+      "city": "Innsbruck",
+      "country": "AT",
+      "latitude": 47.2602,
+      "longitude": 11.3439,
+      "timeZoneID": "Europe/Vienna"
+    },
+    {
+      "iata": "FCO",
+      "name": "Rome Fiumicino",
+      "city": "Rome",
+      "country": "IT",
+      "latitude": 41.8003,
+      "longitude": 12.2389,
+      "timeZoneID": "Europe/Rome"
+    },
+    {
+      "iata": "MXP",
+      "name": "Milan Malpensa",
+      "city": "Milan",
+      "country": "IT",
+      "latitude": 45.6306,
+      "longitude": 8.7281,
+      "timeZoneID": "Europe/Rome"
+    },
+    {
+      "iata": "VCE",
+      "name": "Venice Marco Polo",
+      "city": "Venice",
+      "country": "IT",
+      "latitude": 45.5053,
+      "longitude": 12.3519,
+      "timeZoneID": "Europe/Rome"
+    },
+    {
+      "iata": "BCN",
+      "name": "Barcelona–El Prat",
+      "city": "Barcelona",
+      "country": "ES",
+      "latitude": 41.2974,
+      "longitude": 2.0833,
+      "timeZoneID": "Europe/Madrid"
+    },
+    {
+      "iata": "MAD",
+      "name": "Adolfo Suárez Madrid–Barajas",
+      "city": "Madrid",
+      "country": "ES",
+      "latitude": 40.4983,
+      "longitude": -3.5676,
+      "timeZoneID": "Europe/Madrid"
+    },
+    {
+      "iata": "IBZ",
+      "name": "Ibiza",
+      "city": "Ibiza",
+      "country": "ES",
+      "latitude": 38.8729,
+      "longitude": 1.3731,
+      "timeZoneID": "Europe/Madrid"
+    },
+    {
+      "iata": "LIS",
+      "name": "Humberto Delgado",
+      "city": "Lisbon",
+      "country": "PT",
+      "latitude": 38.7742,
+      "longitude": -9.1342,
+      "timeZoneID": "Europe/Lisbon"
+    },
+    {
+      "iata": "ATH",
+      "name": "Athens International",
+      "city": "Athens",
+      "country": "GR",
+      "latitude": 37.9364,
+      "longitude": 23.9445,
+      "timeZoneID": "Europe/Athens"
+    },
+    {
+      "iata": "JMK",
+      "name": "Mykonos",
+      "city": "Mykonos",
+      "country": "GR",
+      "latitude": 37.4351,
+      "longitude": 25.3481,
+      "timeZoneID": "Europe/Athens"
+    },
+    {
+      "iata": "CPH",
+      "name": "Copenhagen",
+      "city": "Copenhagen",
+      "country": "DK",
+      "latitude": 55.618,
+      "longitude": 12.6508,
+      "timeZoneID": "Europe/Copenhagen"
+    },
+    {
+      "iata": "IST",
+      "name": "Istanbul",
+      "city": "Istanbul",
+      "country": "TR",
+      "latitude": 41.2753,
+      "longitude": 28.7519,
+      "timeZoneID": "Europe/Istanbul"
+    },
+    {
+      "iata": "DXB",
+      "name": "Dubai International",
+      "city": "Dubai",
+      "country": "AE",
+      "latitude": 25.2532,
+      "longitude": 55.3657,
+      "timeZoneID": "Asia/Dubai"
+    },
+    {
+      "iata": "NRT",
+      "name": "Narita International",
+      "city": "Tokyo",
+      "country": "JP",
+      "latitude": 35.772,
+      "longitude": 140.3929,
+      "timeZoneID": "Asia/Tokyo"
+    },
+    {
+      "iata": "HND",
+      "name": "Haneda",
+      "city": "Tokyo",
+      "country": "JP",
+      "latitude": 35.5494,
+      "longitude": 139.7798,
+      "timeZoneID": "Asia/Tokyo"
+    },
+    {
+      "iata": "KIX",
+      "name": "Kansai International",
+      "city": "Osaka",
+      "country": "JP",
+      "latitude": 34.432,
+      "longitude": 135.2304,
+      "timeZoneID": "Asia/Tokyo"
+    },
+    {
+      "iata": "ICN",
+      "name": "Incheon International",
+      "city": "Seoul",
+      "country": "KR",
+      "latitude": 37.4602,
+      "longitude": 126.4407,
+      "timeZoneID": "Asia/Seoul"
+    },
+    {
+      "iata": "TPE",
+      "name": "Taoyuan International",
+      "city": "Taipei",
+      "country": "TW",
+      "latitude": 25.0797,
+      "longitude": 121.2342,
+      "timeZoneID": "Asia/Taipei"
+    },
+    {
+      "iata": "HKG",
+      "name": "Hong Kong International",
+      "city": "Hong Kong",
+      "country": "HK",
+      "latitude": 22.308,
+      "longitude": 113.9185,
+      "timeZoneID": "Asia/Hong_Kong"
+    },
+    {
+      "iata": "SIN",
+      "name": "Changi",
+      "city": "Singapore",
+      "country": "SG",
+      "latitude": 1.3644,
+      "longitude": 103.9915,
+      "timeZoneID": "Asia/Singapore"
+    },
+    {
+      "iata": "BKK",
+      "name": "Suvarnabhumi",
+      "city": "Bangkok",
+      "country": "TH",
+      "latitude": 13.69,
+      "longitude": 100.7501,
+      "timeZoneID": "Asia/Bangkok"
+    },
+    {
+      "iata": "DPS",
+      "name": "Ngurah Rai International",
+      "city": "Denpasar, Bali",
+      "country": "ID",
+      "latitude": -8.7482,
+      "longitude": 115.1675,
+      "timeZoneID": "Asia/Makassar"
+    },
+    {
+      "iata": "SYD",
+      "name": "Sydney Kingsford Smith",
+      "city": "Sydney",
+      "country": "AU",
+      "latitude": -33.9399,
+      "longitude": 151.1753,
+      "timeZoneID": "Australia/Sydney"
+    },
+    {
+      "iata": "MEL",
+      "name": "Melbourne",
+      "city": "Melbourne",
+      "country": "AU",
+      "latitude": -37.669,
+      "longitude": 144.841,
+      "timeZoneID": "Australia/Melbourne"
+    },
+    {
+      "iata": "AKL",
+      "name": "Auckland",
+      "city": "Auckland",
+      "country": "NZ",
+      "latitude": -37.0082,
+      "longitude": 174.785,
+      "timeZoneID": "Pacific/Auckland"
+    },
+    {
+      "iata": "ZQN",
+      "name": "Queenstown",
+      "city": "Queenstown",
+      "country": "NZ",
+      "latitude": -45.0211,
+      "longitude": 168.7392,
+      "timeZoneID": "Pacific/Auckland"
+    },
+    {
+      "iata": "PPT",
+      "name": "Faa'a International",
+      "city": "Papeete, Tahiti",
+      "country": "PF",
+      "latitude": -17.5537,
+      "longitude": -149.607,
+      "timeZoneID": "Pacific/Tahiti"
+    },
+    {
+      "iata": "NAN",
+      "name": "Nadi International",
+      "city": "Nadi",
+      "country": "FJ",
+      "latitude": -17.7554,
+      "longitude": 177.4434,
+      "timeZoneID": "Pacific/Fiji"
+    },
+    {
+      "iata": "LIM",
+      "name": "Jorge Chávez International",
+      "city": "Lima",
+      "country": "PE",
+      "latitude": -12.0219,
+      "longitude": -77.1143,
+      "timeZoneID": "America/Lima"
+    },
+    {
+      "iata": "CUZ",
+      "name": "Alejandro Velasco Astete",
+      "city": "Cusco",
+      "country": "PE",
+      "latitude": -13.5357,
+      "longitude": -71.9388,
+      "timeZoneID": "America/Lima"
+    },
+    {
+      "iata": "BOG",
+      "name": "El Dorado International",
+      "city": "Bogotá",
+      "country": "CO",
+      "latitude": 4.7016,
+      "longitude": -74.1469,
+      "timeZoneID": "America/Bogota"
+    },
+    {
+      "iata": "GRU",
+      "name": "São Paulo/Guarulhos",
+      "city": "São Paulo",
+      "country": "BR",
+      "latitude": -23.4356,
+      "longitude": -46.4731,
+      "timeZoneID": "America/Sao_Paulo"
+    },
+    {
+      "iata": "GIG",
+      "name": "Rio de Janeiro/Galeão",
+      "city": "Rio de Janeiro",
+      "country": "BR",
+      "latitude": -22.81,
+      "longitude": -43.2506,
+      "timeZoneID": "America/Sao_Paulo"
+    },
+    {
+      "iata": "EZE",
+      "name": "Ministro Pistarini",
+      "city": "Buenos Aires",
+      "country": "AR",
+      "latitude": -34.8222,
+      "longitude": -58.5358,
+      "timeZoneID": "America/Argentina/Buenos_Aires"
+    },
+    {
+      "iata": "SCL",
+      "name": "Arturo Merino Benítez",
+      "city": "Santiago",
+      "country": "CL",
+      "latitude": -33.393,
+      "longitude": -70.7858,
+      "timeZoneID": "America/Santiago"
+    },
+    {
+      "iata": "CPT",
+      "name": "Cape Town International",
+      "city": "Cape Town",
+      "country": "ZA",
+      "latitude": -33.9715,
+      "longitude": 18.6021,
+      "timeZoneID": "Africa/Johannesburg"
+    },
+    {
+      "iata": "RAK",
+      "name": "Marrakesh Menara",
+      "city": "Marrakesh",
+      "country": "MA",
+      "latitude": 31.6069,
+      "longitude": -8.0363,
+      "timeZoneID": "Africa/Casablanca"
+    },
+    {
+      "iata": "SJU",
+      "name": "Luis Muñoz Marín International",
+      "city": "San Juan",
+      "country": "PR",
+      "latitude": 18.4394,
+      "longitude": -66.0018,
+      "timeZoneID": "America/Puerto_Rico"
+    },
+    {
+      "iata": "NAS",
+      "name": "Lynden Pindling International",
+      "city": "Nassau",
+      "country": "BS",
+      "latitude": 25.039,
+      "longitude": -77.4662,
+      "timeZoneID": "America/Nassau"
+    },
+    {
+      "iata": "MBJ",
+      "name": "Sangster International",
+      "city": "Montego Bay",
+      "country": "JM",
+      "latitude": 18.5037,
+      "longitude": -77.9134,
+      "timeZoneID": "America/Jamaica"
+    },
+    {
+      "iata": "AUA",
+      "name": "Queen Beatrix International",
+      "city": "Oranjestad",
+      "country": "AW",
+      "latitude": 12.5014,
+      "longitude": -70.0152,
+      "timeZoneID": "America/Aruba"
+    },
+    {
+      "iata": "MDW",
+      "name": "Chicago Midway",
+      "city": "Chicago",
+      "country": "US",
+      "latitude": 41.7868,
+      "longitude": -87.7522,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "STL",
+      "name": "St. Louis Lambert",
+      "city": "St. Louis",
+      "country": "US",
+      "latitude": 38.7499,
+      "longitude": -90.3748,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "MCI",
+      "name": "Kansas City International",
+      "city": "Kansas City",
+      "country": "US",
+      "latitude": 39.2976,
+      "longitude": -94.7139,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "IND",
+      "name": "Indianapolis International",
+      "city": "Indianapolis",
+      "country": "US",
+      "latitude": 39.7173,
+      "longitude": -86.2944,
+      "timeZoneID": "America/Indiana/Indianapolis"
+    },
+    {
+      "iata": "RDU",
+      "name": "Raleigh–Durham International",
+      "city": "Raleigh",
+      "country": "US",
+      "latitude": 35.8801,
+      "longitude": -78.788,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "SAT",
+      "name": "San Antonio International",
+      "city": "San Antonio",
+      "country": "US",
+      "latitude": 29.5337,
+      "longitude": -98.4698,
+      "timeZoneID": "America/Chicago"
+    },
+    {
+      "iata": "ABQ",
+      "name": "Albuquerque Sunport",
+      "city": "Albuquerque",
+      "country": "US",
+      "latitude": 35.0402,
+      "longitude": -106.6091,
+      "timeZoneID": "America/Denver"
+    },
+    {
+      "iata": "BZN",
+      "name": "Bozeman Yellowstone",
+      "city": "Bozeman",
+      "country": "US",
+      "latitude": 45.7775,
+      "longitude": -111.153,
+      "timeZoneID": "America/Denver"
+    },
+    {
+      "iata": "GEG",
+      "name": "Spokane International",
+      "city": "Spokane",
+      "country": "US",
+      "latitude": 47.6199,
+      "longitude": -117.5338,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "SBA",
+      "name": "Santa Barbara",
+      "city": "Santa Barbara",
+      "country": "US",
+      "latitude": 34.4262,
+      "longitude": -119.8404,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "MRY",
+      "name": "Monterey Regional",
+      "city": "Monterey",
+      "country": "US",
+      "latitude": 36.587,
+      "longitude": -121.8429,
+      "timeZoneID": "America/Los_Angeles"
+    },
+    {
+      "iata": "PIT",
+      "name": "Pittsburgh International",
+      "city": "Pittsburgh",
+      "country": "US",
+      "latitude": 40.4915,
+      "longitude": -80.2329,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "CLE",
+      "name": "Cleveland Hopkins",
+      "city": "Cleveland",
+      "country": "US",
+      "latitude": 41.4058,
+      "longitude": -81.8539,
+      "timeZoneID": "America/New_York"
+    },
+    {
+      "iata": "ITO",
+      "name": "Hilo International",
+      "city": "Hilo",
+      "country": "US",
+      "latitude": 19.7214,
+      "longitude": -155.0485,
+      "timeZoneID": "Pacific/Honolulu"
+    },
+    {
+      "iata": "GDL",
+      "name": "Guadalajara International",
+      "city": "Guadalajara",
+      "country": "MX",
+      "latitude": 20.5218,
+      "longitude": -103.3112,
+      "timeZoneID": "America/Mexico_City"
+    },
+    {
+      "iata": "MNL",
+      "name": "Ninoy Aquino International",
+      "city": "Manila",
+      "country": "PH",
+      "latitude": 14.5086,
+      "longitude": 121.0198,
+      "timeZoneID": "Asia/Manila"
+    },
+    {
+      "iata": "DOH",
+      "name": "Hamad International",
+      "city": "Doha",
+      "country": "QA",
+      "latitude": 25.2731,
+      "longitude": 51.6081,
+      "timeZoneID": "Asia/Qatar"
+    }
+  ]
+}

@@ -6,21 +6,11 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(TripImportCoordinator.self) private var importer
+    @Environment(AppModel.self) private var app
 
-    // Home
-    @AppStorage(HomeSettings.nameKey) private var homeName = ""
-    @AppStorage(HomeSettings.latitudeKey) private var homeLatitude = 0.0
-    @AppStorage(HomeSettings.longitudeKey) private var homeLongitude = 0.0
-    @AppStorage(HomeSettings.isSetKey) private var homeIsSet = false
+    // Finder
     @AppStorage(HomeSettings.maxDriveMilesKey) private var maxDriveMiles = HomeSettings.defaultMaxDriveMiles
-
-    @State private var homeQuery = ""
-    @State private var isLocating = false
-    @State private var locateFailed = false
-
-    // Household
-    @AppStorage(HouseholdSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
-    @AppStorage(HouseholdSettings.youngestBirthKey) private var youngestBirth = 0.0
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
 
     // Folder — bound so labels update the moment a folder is picked.
     @AppStorage(TripFolder.bookmarkKey) private var folderBookmark: Data?
@@ -38,9 +28,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                homeSection
-                driveLimitSection
-                householdSection
+                // Home, travelers' device settings, reminders, calendars,
+                // Face ID, iCloud sync and sharing — the trip planner's
+                // sections, which read the trip store.
+                TripPlannerSettingsSections()
+                    .modelContainer(app.container)
+                finderSection
                 plannerSection
                 folderSection
 
@@ -79,73 +72,15 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Home
+    // MARK: Finder
 
-    private var homeSection: some View {
+    private var finderSection: some View {
         Section {
-            if homeIsSet {
-                LabeledContent("Home", value: homeName)
+            Picker("Usually Traveling", selection: $defaultParty) {
+                ForEach(TravelParty.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            TextField("City or address", text: $homeQuery)
-                .textContentType(.fullStreetAddress)
-                .submitLabel(.search)
-                .onSubmit(locateHome)
-            Button {
-                locateHome()
-            } label: {
-                HStack {
-                    Text(homeIsSet ? "Change Home" : "Set Home")
-                    if isLocating {
-                        Spacer()
-                        ProgressView()
-                    }
-                }
-            }
-            .disabled(homeQuery.trimmingCharacters(in: .whitespaces).isEmpty || isLocating)
-
-            if homeIsSet {
-                Button("Clear Home", role: .destructive) {
-                    homeIsSet = false
-                    homeName = ""
-                }
-            }
-        } header: {
-            Text("Home")
-        } footer: {
-            if locateFailed {
-                Text("Couldn't find that place. Try a city and state, like \"San Diego, CA\".")
-                    .foregroundStyle(.red)
-            } else {
-                Text("Trips within your drive limit of home are marked Driveable. Without a home, each trip's own Driveable value is used.")
-            }
-        }
-    }
-
-    private func locateHome() {
-        let query = homeQuery
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        isLocating = true
-        locateFailed = false
-        Task {
-            if let place = await PlaceLookup.locate(query) {
-                homeName = place.displayName
-                homeLatitude = place.coordinate.latitude
-                homeLongitude = place.coordinate.longitude
-                homeIsSet = true
-                homeQuery = ""
-            } else {
-                locateFailed = true
-            }
-            isLocating = false
-        }
-    }
-
-    // MARK: Drive limit
-
-    private var driveLimitSection: some View {
-        Section {
             VStack(alignment: .leading) {
-                Text("\(Int(maxDriveMiles)) miles")
+                Text("Drive limit: \(Int(maxDriveMiles)) miles")
                     .monospacedDigit()
                 Slider(value: $maxDriveMiles, in: HomeSettings.driveMilesRange, step: 50) {
                     Text("Drive limit")
@@ -156,39 +91,9 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Text("Drive Limit")
+            Text("Trip Finder")
         } footer: {
-            Text("Measured in a straight line, so actual driving distance will be longer.")
-        }
-        .disabled(!homeIsSet)
-    }
-
-    // MARK: Household
-
-    private var householdSection: some View {
-        Section {
-            Picker("Usually Traveling", selection: $defaultParty) {
-                ForEach(TravelParty.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            Toggle("Young Kids", isOn: Binding(
-                get: { youngestBirth != 0 },
-                set: { on in
-                    youngestBirth = on
-                        ? (Calendar.current.date(byAdding: .year, value: -2, to: .now) ?? .now).timeIntervalSince1970
-                        : 0
-                }))
-            if youngestBirth != 0 {
-                DatePicker("Youngest Born",
-                           selection: Binding(
-                               get: { Date(timeIntervalSince1970: youngestBirth) },
-                               set: { youngestBirth = $0.timeIntervalSince1970 }),
-                           in: ...Date.now,
-                           displayedComponents: .date)
-            }
-        } header: {
-            Text("Household")
-        } footer: {
-            Text("The Finder starts with this group. With a birth date, trips that need older kids are set aside under \u{201C}Fits once the kids are older\u{201D} instead of being recommended.")
+            Text("The Finder starts with this group. Trips within the drive limit of Home (above) are marked Driveable — measured in a straight line, so the real drive is longer. Kids' ages come from the Family tab: trips that need older kids are set aside until they fit.")
         }
     }
 
@@ -285,5 +190,6 @@ struct SettingsView: View {
     SettingsView()
         .environment(TripImportCoordinator())
         .environment(AppRouter.shared)
-        .modelContainer(for: [TripIdea.self, PlannedTrip.self], inMemory: true)
+        .modelContainer(for: TripIdea.self, inMemory: true)
+        .environment(SampleData.previewApp)
 }

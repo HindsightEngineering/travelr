@@ -12,11 +12,9 @@ struct TripOptionsView: View {
 
     @Environment(\.modelContext) private var context
     @Query private var ideas: [TripIdea]
-    @Query private var plans: [PlannedTrip]
+    @Environment(AppModel.self) private var app
     @AppStorage(PlannerEngine.storageKey) private var engineRaw = PlannerEngine.onDevice.rawValue
-    @AppStorage(HomeSettings.nameKey) private var homeName = ""
-    @AppStorage(HomeSettings.isSetKey) private var homeIsSet = false
-    @AppStorage(HouseholdSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
 
     @State private var options: [TripPlan] = []
     @State private var notice: String?
@@ -70,7 +68,7 @@ struct TripOptionsView: View {
                 } header: {
                     Text("\(options.count) options")
                 } footer: {
-                    Text("Tap to select, then save the ones you like. Trips already in My Trips are marked.")
+                    Text("Tap to select, then save the ones you like. Ones already in Ideas are marked.")
                 }
             }
         }
@@ -93,7 +91,7 @@ struct TripOptionsView: View {
                 Button {
                     Task { await saveSelected() }
                 } label: {
-                    Text(selected.isEmpty ? "Select Trips to Save" : "Save \(selected.count) to My Trips")
+                    Text(selected.isEmpty ? "Select Ideas to Save" : "Save \(selected.count) to Ideas")
                         .fontWeight(.semibold)
                 }
                 .disabled(selected.isEmpty || isSaving)
@@ -175,14 +173,14 @@ struct TripOptionsView: View {
                     NavigationLink {
                         TripIdeaEditor(idea: savedIdea)
                     } label: {
-                        Label(existing != nil && saved[option.id] == nil ? "Already in My Trips" : "Saved",
+                        Label(existing != nil && saved[option.id] == nil ? "Already in Ideas" : "Saved",
                               systemImage: "bookmark.fill")
                     }
                 } else {
                     Spacer()
                 }
                 Spacer()
-                if let savedIdea, plans.contains(where: { $0.sourceID == savedIdea.ideaID }) {
+                if PlanBridge.isPlanned(dest, in: app) {
                     Label("In your plan", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
@@ -224,7 +222,7 @@ struct TripOptionsView: View {
         selected = []
         let engine = engine
         let names = ideas.map(\.name)
-        let home = homeIsSet ? homeName : nil
+        let home = app.homeName
         do {
             let result = try await TripPlanner.options(notes: notes, engine: engine,
                                                        savedNames: names, homeName: home)
@@ -264,10 +262,4 @@ struct TripOptionsView: View {
             await save(option)
         }
     }
-}
-
-/// What the Add to Plan sheet is planning.
-struct PlanTarget: Identifiable {
-    let destination: Destination
-    var id: String { destination.id }
 }

@@ -1,8 +1,11 @@
 import SwiftUI
 import AppIntents
 
+/// Every tab: Travelr's Finder and idea list, plus the trip planner's
+/// Trips, Family and Search (from We Should Go). `explore` is kept for the
+/// planner's code, which reserves it for a later AI tab.
 enum AppTab: Hashable {
-    case finder, plan, trips
+    case finder, trips, ideas, family, search, explore
 }
 
 /// App-wide navigation state, so entry points outside a view — the
@@ -24,17 +27,29 @@ final class AppRouter {
             showSettings = false
             showQuickAdd = true
         case .trips:
-            selectedTab = .trips
+            // "Trip Ideas" in Shortcuts — the idea list.
+            selectedTab = .ideas
         case .finder:
             selectedTab = .finder
         case .plan:
-            selectedTab = .plan
+            // "Trip Plan" — the planned trips.
+            selectedTab = .trips
         }
     }
 
-    /// travelr://add-idea, travelr://trips, travelr://finder, travelr://plan
+    /// Set by `travelr://trip/<id>` (widgets, notifications); the trip
+    /// planner opens it.
+    var pendingTripID: UUID?
+
+    /// travelr://add-idea, travelr://trips, travelr://finder, travelr://plan,
+    /// travelr://trip/<uuid>
     func handle(_ url: URL) {
         guard url.scheme == "travelr" else { return }
+        if url.host() == "trip", let id = UUID(uuidString: url.lastPathComponent) {
+            selectedTab = .trips
+            pendingTripID = id
+            return
+        }
         switch url.host() {
         case "add-idea": open(.addIdea)
         case "trips": open(.trips)
@@ -72,7 +87,7 @@ struct TravelrShortcuts: AppShortcutsProvider {
                 "Show my trip plan in \(.applicationName)",
                 "What's next in \(.applicationName)",
             ],
-            shortTitle: "Trip Plan",
-            systemImageName: "calendar")
+            shortTitle: "Planned Trips",
+            systemImageName: "suitcase")
     }
 }

@@ -1,0 +1,38 @@
+{
+  "header": {
+    "version": 1,
+    "lastVerified": "2026-12-02",
+    "sources": [
+      { "title": "Trusted Traveler Programs", "url": "https://ttp.dhs.gov", "publisher": "U.S. Department of Homeland Security" },
+      { "title": "Global Entry renewal FAQ", "url": "https://www.cbp.gov/travel/trusted-traveler-programs/global-entry", "publisher": "U.S. Customs and Border Protection" },
+      { "title": "TSA PreCheck renewal", "url": "https://www.tsa.gov/precheck", "publisher": "Transportation Security Administration" }
+    ]
+  },
+  "programs": [
+    {
+      "id": "globalEntry", "name": "Global Entry", "termYears": 5, "expiresOnBirthday": true,
+      "renewalWindowMonths": 12, "gracePeriodMonths": 24, "nudgeMonthsBefore": [9, 6, 3, 1],
+      "finalWarningDaysBefore": 14, "renewURL": "https://ttp.dhs.gov"
+    },
+    {
+      "id": "nexus", "name": "NEXUS", "termYears": 5, "expiresOnBirthday": true,
+      "renewalWindowMonths": 12, "gracePeriodMonths": 24, "nudgeMonthsBefore": [9, 6, 3, 1],
+      "finalWarningDaysBefore": 14, "renewURL": "https://ttp.dhs.gov"
+    },
+    {
+      "id": "sentri", "name": "SENTRI", "termYears": 5, "expiresOnBirthday": true,
+      "renewalWindowMonths": 12, "gracePeriodMonths": 24, "nudgeMonthsBefore": [9, 6, 3, 1],
+      "finalWarningDaysBefore": 14, "renewURL": "https://ttp.dhs.gov"
+    },
+    {
+      "id": "tsaPreCheck", "name": "TSA PreCheck", "termYears": 5, "expiresOnBirthday": false,
+      "renewalWindowMonths": 6, "gracePeriodMonths": 0, "nudgeMonthsBefore": [3, 1],
+      "finalWarningDaysBefore": 14, "renewURL": "https://www.tsa.gov/precheck"
+    },
+    {
+      "id": "clear", "name": "CLEAR Plus", "termYears": 1, "expiresOnBirthday": false,
+      "renewalWindowMonths": 1, "gracePeriodMonths": 0, "nudgeMonthsBefore": [],
+      "finalWarningDaysBefore": 7, "renewURL": "https://www.clearme.com"
+    }
+  ]
+}

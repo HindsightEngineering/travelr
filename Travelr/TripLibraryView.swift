@@ -14,7 +14,7 @@ struct TripLibraryView: View {
     @State private var reviewOnly = false
     @State private var sortOrder = SortOrder.name
     @State private var planTarget: PlanTarget?
-    @AppStorage(HouseholdSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
 
     enum SortOrder: String, CaseIterable, Identifiable {
         case name = "Name", region = "Region", newest = "Recently Added"
@@ -67,7 +67,7 @@ struct TripLibraryView: View {
         }
         .searchable(text: $searchText, prompt: "Search trips")
         .overlay { emptyState(shownCount: shown.count) }
-        .navigationTitle("Trips")
+        .navigationTitle("Ideas")
         .sheet(item: $planTarget) { target in
             AddToPlanSheet(destination: target.destination,
                            suggestedStart: RecommendationEngine.suggestedStart(for: target.destination),
@@ -89,7 +89,7 @@ struct TripLibraryView: View {
         NavigationLink {
             TripIdeaEditor(idea: idea)
         } label: {
-            TripRow(idea: idea)
+            IdeaRow(idea: idea)
         }
         .swipeActions(edge: .leading) {
             Button("Add to Plan", systemImage: "calendar.badge.plus") {
@@ -175,7 +175,7 @@ struct TripLibraryView: View {
 
 // MARK: - Row
 
-struct TripRow: View {
+struct IdeaRow: View {
     let idea: TripIdea
 
     var body: some View {
@@ -248,9 +248,8 @@ struct TripIdeaEditor: View {
     @State private var isPlanning = false
     @State private var planError: String?
     @State private var planTarget: PlanTarget?
-    @AppStorage(HouseholdSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
-    @AppStorage(HomeSettings.nameKey) private var homeName = ""
-    @AppStorage(HomeSettings.isSetKey) private var homeIsSet = false
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
+    @Environment(AppModel.self) private var app
 
     private let monthNames = Calendar.current.shortMonthSymbols
     private var engine: PlannerEngine { PlannerEngine(rawValue: engineRaw) ?? .onDevice }
@@ -509,7 +508,7 @@ struct TripIdeaEditor: View {
         Task {
             do {
                 let plan = try await TripPlanner.plan(notes: notes, existing: existing, engine: engine,
-                                                      homeName: homeIsSet ? homeName : nil)
+                                                      homeName: app.homeName)
                 await idea.apply(plan)
                 if let message = plan.notice { planError = message }
             } catch {

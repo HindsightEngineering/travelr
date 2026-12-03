@@ -8,6 +8,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TripImportCoordinator.self) private var importer
     @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         @Bindable var router = router
@@ -15,17 +16,27 @@ struct ContentView: View {
             Tab("Find", systemImage: "magnifyingglass", value: AppTab.finder) {
                 TripFinderView()
             }
-            Tab("Plan", systemImage: "calendar", value: AppTab.plan) {
-                NavigationStack {
-                    PlanListView()
-                }
+            // The trip planner (from We Should Go) reads its own store.
+            Tab("Trips", systemImage: "suitcase", value: AppTab.trips) {
+                TripsTab()
+                    .modelContainer(app.container)
             }
-            Tab("Trips", systemImage: "map", value: AppTab.trips) {
+            Tab("Ideas", systemImage: "map", value: AppTab.ideas) {
                 NavigationStack {
                     TripLibraryView()
                 }
             }
+            Tab("Family", systemImage: "person.2", value: AppTab.family) {
+                FamilyView()
+                    .modelContainer(app.container)
+            }
+            Tab(value: AppTab.search, role: .search) {
+                SearchView()
+                    .modelContainer(app.container)
+            }
         }
+        .tabViewStyle(.sidebarAdaptable)
+        .modifier(TripPlannerChrome())
         .sheet(isPresented: $router.showSettings) {
             SettingsView()
         }
@@ -36,6 +47,11 @@ struct ContentView: View {
         // just makes it wait.
         .tripImportUI(importer, isActive: !router.isPresentingSheet)
         .onOpenURL { router.handle($0) }
+        .onChange(of: router.pendingTripID) { _, id in
+            guard let id else { return }
+            app.selectedTripID = id
+            router.pendingTripID = nil
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 Task { await importer.checkFolder(context: context) }
@@ -54,14 +70,11 @@ enum FinderPool: String, CaseIterable, Identifiable {
 
 struct TripFinderView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var app
     @Query private var ideas: [TripIdea]
 
-    @AppStorage(HomeSettings.latitudeKey) private var homeLatitude = 0.0
-    @AppStorage(HomeSettings.longitudeKey) private var homeLongitude = 0.0
-    @AppStorage(HomeSettings.isSetKey) private var homeIsSet = false
     @AppStorage(HomeSettings.maxDriveMilesKey) private var maxDriveMiles = HomeSettings.defaultMaxDriveMiles
-    @AppStorage(HouseholdSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
-    @AppStorage(HouseholdSettings.youngestBirthKey) private var youngestBirth = 0.0
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
     @AppStorage(PlannerEngine.storageKey) private var engineRaw = PlannerEngine.onDevice.rawValue
 
     // Describe a trip
@@ -93,7 +106,7 @@ struct TripFinderView: View {
 
                 Section {
                     Picker("Search In", selection: $pool) {
-                        Text(ideas.isEmpty ? "Sample Trips" : "My Trips (\(ideas.count))").tag(FinderPool.mine)
+                        Text(ideas.isEmpty ? "Sample Ideas" : "My Ideas (\(ideas.count))").tag(FinderPool.mine)
                         Text("Curated Picks (\(CuratedPicks.destinations.count))").tag(FinderPool.curated)
                     }
                     .pickerStyle(.segmented)
@@ -247,10 +260,9 @@ struct TripFinderView: View {
         case .mine: candidates = ideas.isEmpty ? SeedData.destinations : ideas.map(\.destination)
         case .curated: candidates = CuratedPicks.destinations
         }
-        let home = HomeSettings.homeBase(isSet: homeIsSet,
-                                         latitude: homeLatitude,
-                                         longitude: homeLongitude,
-                                         maxDriveMiles: maxDriveMiles)
+        // Home and kids' ages come from the trip planner (Settings → Home,
+        // and the Family tab).
+        let home = app.finderHome(maxDriveMiles: maxDriveMiles)
         var query = TripQuery(months: selectedMonths,
                               tripTypes: selectedTypes,
                               preferDriveable: preferDriveable)
@@ -259,7 +271,7 @@ struct TripFinderView: View {
         query.travelLimit = travelLimit
         query.maxBudgetDollars = maxBudget == 0 ? nil : maxBudget
         query.comfort = comfort
-        query.youngestChildBirth = HouseholdSettings.youngestBirth(from: youngestBirth)
+        query.youngestChildBirth = app.youngestChildBirth
         results = RecommendationEngine.rank(for: query, from: candidates, home: home)
         showResults = true
     }
@@ -326,5 +338,6 @@ struct OptionsRequest: Identifiable, Hashable {
     ContentView()
         .environment(TripImportCoordinator())
         .environment(AppRouter.shared)
-        .modelContainer(for: [TripIdea.self, PlannedTrip.self], inMemory: true)
+        .modelContainer(for: TripIdea.self, inMemory: true)
+        .environment(SampleData.previewApp)
 }

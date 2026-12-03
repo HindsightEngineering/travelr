@@ -101,5 +101,6 @@ extension Destination {
 
 #Preview {
     QuickAddView()
-        .modelContainer(for: [TripIdea.self, PlannedTrip.self], inMemory: true)
+        .modelContainer(for: TripIdea.self, inMemory: true)
+        .environment(SampleData.previewApp)
 }

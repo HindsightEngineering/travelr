@@ -17,7 +17,7 @@ nonisolated enum TravelrScreen: String, AppEnum {
         .addIdea: DisplayRepresentation(title: "Add Trip Idea", image: .init(systemName: "plus.circle")),
         .trips: DisplayRepresentation(title: "Trip Ideas", image: .init(systemName: "map")),
         .finder: DisplayRepresentation(title: "Trip Finder", image: .init(systemName: "magnifyingglass")),
-        .plan: DisplayRepresentation(title: "Trip Plan", image: .init(systemName: "calendar")),
+        .plan: DisplayRepresentation(title: "Planned Trips", image: .init(systemName: "suitcase")),
     ]
 }
 

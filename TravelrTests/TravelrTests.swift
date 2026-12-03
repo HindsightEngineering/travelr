@@ -7,6 +7,8 @@
 
 import Foundation
 import Testing
+import WeShouldGoAI
+import WeShouldGoDomain
 @testable import Travelr
 
 // MARK: - Helpers
@@ -500,72 +502,6 @@ struct TripOptionsDecodingTests {
     }
 }
 
-// MARK: - Plan
-
-@MainActor
-struct PlannedTripTests {
-
-    @Test func checklistFollowsDatesPartyAndDestination() {
-        let trip = PlannedTrip()
-        #expect(trip.checklist(today: day(2026, 12, 3)).map(\.key) == ["dates"])
-
-        trip.startDate = day(2027, 6, 5)
-        trip.nights = 4
-        trip.bookAheadDays = 90
-        trip.international = true
-        trip.party = .couple
-        trip.setChecklist("block", done: true)
-        let items = trip.checklist(today: day(2026, 12, 3))
-        #expect(items.map(\.key) == ["block", "anchor", "passports", "childcare", "t30", "t7"])
-        #expect(items.first?.done == true)
-        #expect(items.first { $0.key == "anchor" }?.due == day(2027, 3, 7))
-        #expect(trip.endDate == day(2027, 6, 9))
-    }
-
-    @Test func nextActionsSkipDoneAndInactiveTrips() {
-        let active = PlannedTrip()
-        active.name = "Palm Springs"
-        active.startDate = day(2027, 1, 9)
-        active.setChecklist("block", done: true)
-        let finished = PlannedTrip()
-        finished.startDate = day(2027, 1, 2)
-        finished.status = .completed
-
-        let next = PlanAgenda.nextActions(for: [active, finished], today: day(2026, 12, 3), limit: 10)
-        #expect(next.allSatisfy { $0.tripName == "Palm Springs" })
-        #expect(!next.contains { $0.item.key == "block" })
-        #expect(next.map(\.item.due) == next.map(\.item.due).sorted())
-    }
-
-    @Test func makeFromDestinationCarriesPlanningDetails() {
-        var d = destination("Joshua Tree")
-        d.bookAheadDays = 0
-        d.anchorBooking = ""
-        d.headsUp = "Hot in summer."
-        let undated = PlannedTrip.make(from: d, start: nil, nights: 3, party: .family, status: .booked)
-        #expect(undated.status == .idea)
-        #expect(undated.bookAheadDays == 60)   // default reminder when nothing is known
-        #expect(undated.notes.contains("Heads up: Hot in summer."))
-    }
-
-    @Test func icsUsesExclusiveEndDate() {
-        let trip = PlannedTrip()
-        trip.name = "Big Bear, Snow"
-        trip.startDate = day(2027, 1, 9)
-        trip.nights = 2
-        let ics = PlanExport.ics(for: [trip])
-        #expect(ics.contains("DTSTART;VALUE=DATE:20270109"))
-        #expect(ics.contains("DTEND;VALUE=DATE:20270112"))
-        #expect(ics.contains("SUMMARY:Big Bear\\, Snow"))
-    }
-
-    @Test func packingTemplatesScalePerDayItems() {
-        let items = PackingTemplates.items(named: "Snow & Mountain", days: 4)
-        #expect(items.contains("Base layers & wool socks × 4 days"))
-        #expect(items.contains("Tire chains + gloves"))
-    }
-}
-
 // MARK: - Master destination list import
 
 struct MasterListImportTests {
@@ -678,5 +614,45 @@ struct MasterListImportTests {
         #expect(TripRowMapper.parseComfort("Not typical") == .notTypical)
         #expect(TripRowMapper.parseComfort("Welcome") == .welcome)
         #expect(TripRowMapper.parseComfort("") == .unknown)
+    }
+}
+
+// MARK: - Finder → trip planner
+
+@MainActor
+struct PlanBridgeTests {
+
+    @Test func prefillCarriesThePicksDetails() {
+        var pick = destination("Joshua Tree", types: [.hiking])
+        pick.region = "California"
+        pick.travelMode = .drive
+        pick.minDays = 2
+        pick.maxDays = 4
+        pick.bookAheadDays = 180
+        pick.anchorBooking = "Campsite on recreation.gov"
+        pick.international = false
+
+        let prefill = PlanBridge.prefill(for: pick, start: day(2027, 3, 6), party: .couple)
+        #expect(prefill.title == "Joshua Tree")
+        #expect(prefill.destination == "Joshua Tree, California")
+        #expect(prefill.mode == .drive)
+        #expect(prefill.tags == ["hiking"])
+        #expect(prefill.adultsOnly)
+        #expect(prefill.bookAheadDays == 180)
+        #expect(prefill.anchorBooking == "Campsite on recreation.gov")
+        #expect(prefill.latitude == nil)          // looked up in Apple Maps by the editor
+        #expect(prefill.window?.lowerBound == LocalDate(year: 2027, month: 3, day: 6))
+        #expect(prefill.window?.upperBound == LocalDate(year: 2027, month: 3, day: 8))
+    }
+
+    @Test func flightsAndInternationalTags() {
+        var pick = destination("Ibiza & Formentera", types: [.beach, .clothingOptional])
+        pick.travelMode = .connecting
+        pick.international = true
+        let prefill = PlanBridge.prefill(for: pick, start: nil, party: .family)
+        #expect(prefill.mode == .fly)
+        #expect(prefill.window == nil)
+        #expect(!prefill.adultsOnly)
+        #expect(prefill.tags == ["beach", "clothing-optional", "international"])
     }
 }

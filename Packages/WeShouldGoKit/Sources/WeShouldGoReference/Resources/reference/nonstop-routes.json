@@ -1,0 +1,47 @@
+{
+  "header": {
+    "version": 1,
+    "lastVerified": "2026-12-02",
+    "sources": [
+      { "title": "Airport nonstop destination pages (SAN, LAX, SNA, LGB, ONT, BUR, PSP) — compiled; schedules change, verify with the airline before booking", "url": "https://www.san.org/flights/airlines-destinations", "publisher": "San Diego International Airport" },
+      { "title": "LAX nonstop destinations", "url": "https://www.flylax.com/airlines-destinations", "publisher": "Los Angeles World Airports" }
+    ]
+  },
+  "origins": [
+    {
+      "origin": "SAN",
+      "yearRound": ["SEA","PDX","SFO","OAK","SJC","SMF","LAS","PHX","DEN","SLC","BOI","DFW","AUS","IAH","SAT","MSY","ORD","MDW","MSP","STL","MCI","BNA","ATL","CLT","DTW","IND","PHL","IAD","DCA","BWI","JFK","EWR","BOS","RDU","MCO","FLL","TPA","HNL","OGG","KOA","LIH","LHR","NRT","FRA","YVR","CUN","SJD","PVR","GDL","ABQ","GEG","ANC"],
+      "seasonal": { "ANC": [5,6,7,8,9], "BZN": [6,7,8,12,1,2,3], "JAC": [12,1,2,3,6,7,8], "ZRH": [5,6,7,8,9,10], "YYC": [12,1,2,3,4] }
+    },
+    {
+      "origin": "LAX",
+      "yearRound": ["SEA","PDX","SFO","OAK","SJC","SMF","LAS","PHX","TUS","DEN","SLC","BOI","DFW","AUS","IAH","SAT","MSY","ORD","MSP","STL","MCI","BNA","ATL","CLT","DTW","PHL","IAD","DCA","BWI","JFK","EWR","BOS","RDU","MCO","MIA","FLL","TPA","HNL","OGG","KOA","LIH","ITO","ANC","YVR","YYC","YYZ","YUL","MEX","CUN","SJD","PVR","GDL","SJO","LIR","LIM","BOG","LHR","CDG","FRA","MUC","AMS","ZRH","IST","DXB","DOH","NRT","HND","KIX","ICN","TPE","HKG","SIN","MNL","SYD","MEL","AKL","PPT","NAN","MRY","SBA","ABQ","GEG","PIT","CLE","IND","SJU"],
+      "seasonal": { "KEF": [5,6,7,8,9,10], "DUB": [3,4,5,6,7,8,9,10], "BCN": [5,6,7,8,9], "FCO": [4,5,6,7,8,9,10], "ATH": [5,6,7,8,9], "LIS": [5,6,7,8,9,10], "EDI": [5,6,7,8,9], "BZN": [6,7,8,12,1,2,3], "JAC": [12,1,2,3,6,7,8], "MMH": [12,1,2,3,4] }
+    },
+    {
+      "origin": "SNA",
+      "yearRound": ["SEA","PDX","SFO","OAK","SJC","SMF","LAS","PHX","DEN","SLC","BOI","DFW","AUS","IAH","ORD","MSP","ATL","CLT","DTW","IAD","JFK","EWR","BOS","HNL","OGG","KOA","LIH","SJD","PVR","GDL","MEX","YVR"],
+      "seasonal": { "YYC": [12,1,2,3] }
+    },
+    {
+      "origin": "LGB",
+      "yearRound": ["SFO","OAK","SJC","SMF","LAS","PHX","DEN","SLC","PDX","SEA","HNL","OGG","KOA","LIH","DFW"],
+      "seasonal": {}
+    },
+    {
+      "origin": "ONT",
+      "yearRound": ["SFO","OAK","SJC","SMF","LAS","PHX","DEN","SLC","PDX","SEA","DFW","AUS","IAH","ATL","ORD","HNL","GDL","MEX","TPE"],
+      "seasonal": {}
+    },
+    {
+      "origin": "BUR",
+      "yearRound": ["SFO","OAK","SJC","SMF","LAS","PHX","DEN","SLC","PDX","SEA","BOI","DFW","AUS","ATL","JFK","HNL"],
+      "seasonal": {}
+    },
+    {
+      "origin": "PSP",
+      "yearRound": ["SFO","LAS","PHX","DEN","SLC","SEA","DFW","ORD"],
+      "seasonal": { "PDX": [10,11,12,1,2,3,4,5], "YVR": [10,11,12,1,2,3,4], "YYC": [10,11,12,1,2,3,4], "MSP": [11,12,1,2,3,4], "JFK": [11,12,1,2,3,4], "BOS": [12,1,2,3,4], "ATL": [12,1,2,3,4], "IAD": [12,1,2,3,4] }
+    }
+  ]
+}

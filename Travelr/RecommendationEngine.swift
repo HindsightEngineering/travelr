@@ -193,7 +193,7 @@ nonisolated enum RecommendationEngine {
 
             // Kids old enough on the trip date?
             if query.bringsKids, let born = query.youngestChildBirth, let start {
-                let age = HouseholdSettings.age(born: born, on: start)
+                let age = FinderSettings.age(born: born, on: start)
                 if age < dest.minKidAge {
                     waiting.append(WaitingPick(destination: dest, neededAge: dest.minKidAge))
                     continue

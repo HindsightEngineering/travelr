@@ -1,0 +1,112 @@
+{
+  "header": {
+    "version": 1,
+    "lastVerified": "2026-12-02",
+    "sources": [
+      { "title": "We Should Go default templates", "url": "https://example.invalid/weshouldgo", "publisher": "We Should Go" }
+    ]
+  },
+  "templates": [
+    {
+      "id": "beach", "name": "Beach", "symbol": "beach.umbrella",
+      "items": [
+        { "name": "Swimsuits", "category": "Clothes", "quantity": 2, "scale": "fixed" },
+        { "name": "Cover-up", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Sandals", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Outfits", "category": "Clothes", "quantity": 1, "scale": "perDay" },
+        { "name": "Reef-safe sunscreen", "category": "Toiletries", "quantity": 1, "scale": "fixed" },
+        { "name": "Sun hats", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Sunglasses", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Beach towels", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Rash guards", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Snorkel gear", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Dry bag", "category": "Gear", "quantity": 1, "scale": "fixed" }
+      ]
+    },
+    {
+      "id": "snow", "name": "Snow", "symbol": "snowflake",
+      "items": [
+        { "name": "Snow jackets", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Snow pants", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Base layers", "category": "Clothes", "quantity": 1, "scale": "perDay" },
+        { "name": "Wool socks", "category": "Clothes", "quantity": 1, "scale": "perDay" },
+        { "name": "Waterproof gloves", "category": "Clothes", "quantity": 2, "scale": "fixed" },
+        { "name": "Beanies", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Snow boots", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Snow chains", "category": "Car", "quantity": 1, "scale": "fixed" },
+        { "name": "Ice scraper", "category": "Car", "quantity": 1, "scale": "fixed" },
+        { "name": "Sleds", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Lip balm & sunscreen", "category": "Toiletries", "quantity": 1, "scale": "fixed" },
+        { "name": "Hand warmers", "category": "Gear", "quantity": 4, "scale": "perDay" }
+      ]
+    },
+    {
+      "id": "hut-trek", "name": "Hut trek", "symbol": "figure.hiking",
+      "items": [
+        { "name": "Backpack (30–40 L)", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Hut sleeping-bag liner", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Hut slippers", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Hiking boots", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Rain shell", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Insulating layer", "category": "Clothes", "quantity": 1, "scale": "fixed" },
+        { "name": "Hiking socks", "category": "Clothes", "quantity": 1, "scale": "perDay" },
+        { "name": "Trekking poles", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Headlamp", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Earplugs", "category": "Toiletries", "quantity": 1, "scale": "perNight" },
+        { "name": "Blister kit", "category": "First aid", "quantity": 1, "scale": "fixed" },
+        { "name": "Cash for huts", "category": "Documents", "quantity": 1, "scale": "fixed" },
+        { "name": "Hut reservation confirmations", "category": "Documents", "quantity": 1, "scale": "fixed" }
+      ]
+    },
+    {
+      "id": "road-trip", "name": "Road trip", "symbol": "car.fill",
+      "items": [
+        { "name": "Phone mount & chargers", "category": "Car", "quantity": 1, "scale": "fixed" },
+        { "name": "Snacks", "category": "Food", "quantity": 1, "scale": "perDay" },
+        { "name": "Water bottles", "category": "Food", "quantity": 1, "scale": "fixed" },
+        { "name": "Cooler", "category": "Food", "quantity": 1, "scale": "fixed" },
+        { "name": "Downloaded offline maps", "category": "Car", "quantity": 1, "scale": "fixed" },
+        { "name": "Trash bags", "category": "Car", "quantity": 1, "scale": "fixed" },
+        { "name": "Wet wipes", "category": "Car", "quantity": 1, "scale": "fixed" },
+        { "name": "Outfits", "category": "Clothes", "quantity": 1, "scale": "perDay" },
+        { "name": "First aid kit", "category": "First aid", "quantity": 1, "scale": "fixed" },
+        { "name": "Car registration & insurance", "category": "Documents", "quantity": 1, "scale": "fixed" }
+      ]
+    },
+    {
+      "id": "international", "name": "International", "symbol": "globe",
+      "items": [
+        { "name": "Passports", "category": "Documents", "quantity": 1, "scale": "fixed" },
+        { "name": "Visas / entry forms", "category": "Documents", "quantity": 1, "scale": "fixed" },
+        { "name": "Travel insurance details", "category": "Documents", "quantity": 1, "scale": "fixed" },
+        { "name": "Plug adapters", "category": "Electronics", "quantity": 2, "scale": "fixed" },
+        { "name": "Local currency / no-fee card", "category": "Documents", "quantity": 1, "scale": "fixed" },
+        { "name": "eSIM or roaming plan", "category": "Electronics", "quantity": 1, "scale": "fixed" },
+        { "name": "Prescription meds (original bottles)", "category": "First aid", "quantity": 1, "scale": "fixed" },
+        { "name": "Outfits", "category": "Clothes", "quantity": 1, "scale": "perDay" },
+        { "name": "Neck pillows", "category": "Gear", "quantity": 1, "scale": "fixed" },
+        { "name": "Pen for customs forms", "category": "Documents", "quantity": 1, "scale": "fixed" }
+      ]
+    },
+    {
+      "id": "toddler", "name": "Toddler", "symbol": "figure.and.child.holdinghands",
+      "items": [
+        { "name": "Diapers", "category": "Toddler", "quantity": 6, "scale": "perDay" },
+        { "name": "Wipes (packs)", "category": "Toddler", "quantity": 1, "scale": "perNight" },
+        { "name": "Diaper cream", "category": "Toddler", "quantity": 1, "scale": "fixed" },
+        { "name": "Snacks", "category": "Toddler", "quantity": 3, "scale": "perDay" },
+        { "name": "Sippy cups", "category": "Toddler", "quantity": 2, "scale": "fixed" },
+        { "name": "Car seat", "category": "Toddler", "quantity": 1, "scale": "fixed" },
+        { "name": "Stroller", "category": "Toddler", "quantity": 1, "scale": "fixed" },
+        { "name": "White noise machine", "category": "Toddler", "quantity": 1, "scale": "fixed" },
+        { "name": "Travel crib", "category": "Toddler", "quantity": 1, "scale": "fixed" },
+        { "name": "Sleep sacks", "category": "Toddler", "quantity": 2, "scale": "fixed" },
+        { "name": "Meds & first aid (fever reducer, thermometer)", "category": "First aid", "quantity": 1, "scale": "fixed" },
+        { "name": "Comfort items (lovey, pacifier)", "category": "Toddler", "quantity": 1, "scale": "fixed" },
+        { "name": "Outfits", "category": "Clothes", "quantity": 2, "scale": "perDay" },
+        { "name": "Bibs", "category": "Toddler", "quantity": 1, "scale": "perDay" },
+        { "name": "Tablet + headphones", "category": "Toddler", "quantity": 1, "scale": "fixed" }
+      ]
+    }
+  ]
+}

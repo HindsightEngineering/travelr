@@ -1,8 +1,9 @@
 import Foundation
 import MapKit
 
-/// UserDefaults keys for the home location, bound with `@AppStorage` in the
-/// views so every screen updates the moment home changes.
+/// UserDefaults keys for the Finder's drive limit. Home itself now lives in
+/// the trip planner's household (Settings → Home); the old home keys are
+/// read once by `AppModel.migrateTravelrHomeIfNeeded()`.
 enum HomeSettings {
     static let nameKey = "homeName"
     static let latitudeKey = "homeLatitude"
@@ -23,18 +24,11 @@ enum HomeSettings {
     }
 }
 
-/// Who usually travels — used to rank picks and check kid ages.
-nonisolated enum HouseholdSettings {
+/// Finder defaults. Kids' ages come from the trip planner's Family tab
+/// (`AppModel.youngestChildBirth`).
+nonisolated enum FinderSettings {
     /// Default "who's going" in the Finder.
     static let partyKey = "defaultParty"
-    /// Youngest child's birth date as a time interval since 1970; 0 = not
-    /// set. Picks with a minimum kid age are held back until the youngest
-    /// is old enough on the trip date.
-    static let youngestBirthKey = "youngestChildBirth"
-
-    static func youngestBirth(from stored: Double) -> Date? {
-        stored == 0 ? nil : Date(timeIntervalSince1970: stored)
-    }
 
     /// Whole years old on `date`.
     static func age(born: Date, on date: Date) -> Int {

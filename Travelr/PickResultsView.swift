@@ -11,12 +11,11 @@ struct ResultsView: View {
     let pool: FinderPool
 
     @Environment(\.modelContext) private var context
-    @Query private var plans: [PlannedTrip]
+    @Environment(AppModel.self) private var app
     @Query private var ideas: [TripIdea]
     @State private var planning: ScoredDestination?
 
     var body: some View {
-        let plannedIDs = Set(plans.map(\.sourceID))
         let savedKeys = Set(ideas.map(\.dedupKey))
         let topScore = max(results.matches.first?.score ?? 1, 1)
 
@@ -28,7 +27,7 @@ struct ResultsView: View {
                             item: item,
                             party: party,
                             topScore: topScore,
-                            isPlanned: plannedIDs.contains(item.destination.id),
+                            isPlanned: PlanBridge.isPlanned(item.destination, in: app),
                             canSave: pool == .curated,
                             isSaved: savedKeys.contains(TripIdea.dedupKey(name: item.destination.name,
                                                                           region: item.destination.region)),
@@ -176,7 +175,7 @@ struct DestinationCard: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
-                        Button("Save to My Trips", systemImage: "bookmark", action: onSave)
+                        Button("Save to Ideas", systemImage: "bookmark", action: onSave)
                             .buttonStyle(.bordered)
                     }
                 }
