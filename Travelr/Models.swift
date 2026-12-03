@@ -15,6 +15,8 @@ nonisolated enum TripType: String, CaseIterable, Identifiable, Codable, Sendable
     case lakes = "Swim & Lakes"
     case culture = "Culture & Food"
     case familyVisit = "Family Visit"
+    // From the master destination list's 👙 column.
+    case clothingOptional = "Clothing-Optional"
 
     var id: String { rawValue }
 
@@ -31,6 +33,7 @@ nonisolated enum TripType: String, CaseIterable, Identifiable, Codable, Sendable
         case .lakes: return "figure.pool.swim"
         case .culture: return "fork.knife"
         case .familyVisit: return "house"
+        case .clothingOptional: return "sun.max"
         }
     }
 }

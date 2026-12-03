@@ -141,31 +141,55 @@ nonisolated enum SpreadsheetTripReader {
 /// Expected columns (any order, flexible names, only Name is required):
 /// Name · Region · Summary · Types · Best Months · OK Months · Kid Friendly ·
 /// Driveable · Permit · Budget · Why Now · Latitude · Longitude
+///
+/// Also reads the master destination list's layout: "Destination / Event",
+/// Distance Tier (1 short drive · 2 long drive · 3 nonstop · 4 multi-stop),
+/// one ✓ column per kind of trip (♨️ Springs, 🌊 Swim, 👙 Cloth-Opt,
+/// 🔥 Event, 🏕 Wild, 🎨 Art, 👨‍👩‍👧 Family), 🌈 Femme, and Link.
 nonisolated enum TripRowMapper {
 
     enum Field: CaseIterable {
         case name, region, summary, types, bestMonths, okMonths
         case kidFriendly, driveable, permit, budget, whyNow, latitude, longitude
+        // Master-list columns
+        case distanceTier, comfort, link
+        case springsFlag, swimFlag, clothingOptionalFlag, eventFlag, wildFlag, artFlag
+
+        /// The trip-type flag columns.
+        static let flags: [Field] = [.springsFlag, .swimFlag, .clothingOptionalFlag,
+                                     .eventFlag, .wildFlag, .artFlag]
 
         /// Header spellings, compared after lowercasing and stripping
         /// everything but letters and digits ("Best Months" → "bestmonths").
         var headers: Set<String> {
             switch self {
-            case .name:        ["name", "destination", "place", "trip", "tripname", "spot", "idea"]
-            case .region:      ["region", "location", "where", "area", "country", "state"]
+            case .name:        ["name", "destination", "place", "trip", "tripname", "spot", "idea",
+                                "destinationevent", "destinationorevent", "placeorevent"]
+            case .region:      ["region", "location", "where", "area", "country", "state",
+                                "regiongroup", "group"]
             case .summary:     ["summary", "description", "notes", "details", "about"]
             case .types:       ["types", "type", "triptype", "triptypes", "category", "categories", "kind", "style"]
             case .bestMonths:  ["bestmonths", "best", "prime", "primemonths", "peak", "peakmonths", "season",
                                 "bestseason", "months", "when", "besttime", "besttimetogo"]
             case .okMonths:    ["okmonths", "okaymonths", "shoulder", "shouldermonths", "goodmonths", "alsook",
                                 "secondarymonths"]
-            case .kidFriendly: ["kidfriendly", "kids", "kidsok", "familyfriendly"]
+            case .kidFriendly: ["kidfriendly", "kids", "kidsok", "familyfriendly", "family"]
             case .driveable:   ["driveable", "drivable", "drive", "canidrive"]
             case .permit:      ["permit", "permitrequired", "permits", "needspermit"]
             case .budget:      ["budget", "cost", "price", "budgettier"]
             case .whyNow:      ["whynow", "why", "pitch", "reason", "highlights"]
             case .latitude:    ["latitude", "lat"]
             case .longitude:   ["longitude", "lon", "lng", "long"]
+            case .distanceTier: ["distancetier", "tier", "distance", "traveltier"]
+            case .comfort:     ["femme", "femmerating", "femmescale", "comfort", "comfortrating"]
+            case .link:        ["link", "url", "website", "web", "links"]
+            // Emoji in headers drop out in `normalize`, so "♨️ Springs" → "springs".
+            case .springsFlag: ["springs", "hotsprings", "hotspring"]
+            case .swimFlag:    ["swim", "swimming", "beachswim", "water"]
+            case .clothingOptionalFlag: ["clothopt", "clothingoptional", "naturist", "nude", "co"]
+            case .eventFlag:   ["event", "events", "festival", "festivals", "fest"]
+            case .wildFlag:    ["wild", "wilderness", "outdoors"]
+            case .artFlag:     ["art", "arts", "culture", "artculture"]
             }
         }
     }
@@ -174,6 +198,13 @@ nonisolated enum TripRowMapper {
     /// rows — the caller then treats the sheet as free text.
     static func map(rows: [[String]]) -> [ImportedIdea]? {
         guard let (headerRow, columns) = findHeader(in: rows) else { return nil }
+        // Labelled columns no field reads ("Vibe", "Who with") — passed along
+        // as context when a row needs the on-device model.
+        let mapped = Set(columns.values)
+        let otherHeaders: [(Int, String)] = rows[headerRow].enumerated().compactMap { index, cell in
+            let label = cell.trimmingCharacters(in: .whitespacesAndNewlines)
+            return mapped.contains(index) || normalize(label).isEmpty ? nil : (index, label)
+        }
 
         return rows.dropFirst(headerRow + 1).compactMap { row -> ImportedIdea? in
             func value(_ field: Field) -> String {
@@ -184,7 +215,11 @@ nonisolated enum TripRowMapper {
             let name = value(.name)
             guard !name.isEmpty else { return nil }
 
-            let types = parseTypes(value(.types))
+            var types = parseTypes(value(.types))
+            for type in flagTypes(columns: columns, value: value,
+                                  text: name + " " + value(.summary)) where !types.contains(type) {
+                types.append(type)
+            }
             var best = parseMonths(value(.bestMonths))
             var ok = parseMonths(value(.okMonths))
             // A row with no season at all is treated as workable year-round
@@ -200,6 +235,8 @@ nonisolated enum TripRowMapper {
                 coordinate = Coordinate(latitude: lat, longitude: lon)
             }
 
+            let tier = parseTier(value(.distanceTier))
+            let rawLink = value(.link)
             let destination = Destination(
                 id: UUID().uuidString,
                 name: name,
@@ -209,12 +246,48 @@ nonisolated enum TripRowMapper {
                 monthFit: Destination.monthFit(prime: best, shoulder: ok),
                 kidFriendly: parseBool(value(.kidFriendly)) ?? false,
                 permitRequired: parseBool(value(.permit)) ?? false,
-                driveableHint: parseBool(value(.driveable)) ?? false,
+                driveableHint: parseBool(value(.driveable)) ?? (tier?.mode == .drive),
                 budgetTier: parseBudget(value(.budget)) ?? 2,
                 whyNow: value(.whyNow),
-                coordinate: coordinate)
+                coordinate: coordinate,
+                travelLabel: tier?.label ?? "",
+                travelMode: tier?.mode ?? .unknown,
+                comfort: parseComfort(value(.comfort)),
+                // "Link" cells are often display text over a hyperlink, which
+                // isn't read here — keep only real URLs typed into the cell.
+                link: rawLink.hasPrefix("http://") || rawLink.hasPrefix("https://") ? rawLink : "")
+            // Anything typed that didn't parse, or missing that the
+            // recommender needs, is handed to the on-device model.
+            var unclear: [String: String] = [:]
+            func flag(_ field: Field, _ label: String, when failed: Bool) {
+                let raw = value(field)
+                if !raw.isEmpty && failed { unclear[label] = raw }
+            }
+            flag(.bestMonths, "Best Months", when: best.isEmpty)
+            flag(.okMonths, "OK Months", when: parseMonths(value(.okMonths)).isEmpty)
+            if missingSeason && value(.bestMonths).isEmpty && value(.okMonths).isEmpty {
+                unclear["Best Months"] = "(blank)"
+            }
+            let unknownTypes = unrecognizedTypeTokens(value(.types))
+            if !unknownTypes.isEmpty { unclear["Trip Types"] = unknownTypes.joined(separator: ", ") }
+            if types.isEmpty && unclear["Trip Types"] == nil { unclear["Trip Types"] = "(blank)" }
+            flag(.distanceTier, "Distance Tier", when: tier == nil)
+            flag(.comfort, "Femme / Comfort", when: destination.comfort == .unknown)
+            flag(.budget, "Budget", when: parseBudget(value(.budget)) == nil)
+            flag(.kidFriendly, "Kid Friendly", when: parseBool(value(.kidFriendly)) == nil)
+            flag(.permit, "Permit", when: parseBool(value(.permit)) == nil)
+            flag(.driveable, "Driveable", when: parseBool(value(.driveable)) == nil)
+
+            var otherColumns: [String: String] = [:]
+            for (index, label) in otherHeaders where index < row.count {
+                let text = row[index].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { otherColumns[label] = String(text.prefix(200)) }
+            }
+
             return ImportedIdea(destination: destination,
-                                needsReview: types.isEmpty || missingSeason)
+                                needsReview: types.isEmpty || missingSeason,
+                                unclear: unclear,
+                                otherColumns: otherColumns)
         }
     }
 
@@ -245,8 +318,12 @@ nonisolated enum TripRowMapper {
     private static let monthPrefixes = ["jan", "feb", "mar", "apr", "may", "jun",
                                         "jul", "aug", "sep", "oct", "nov", "dec"]
 
+    private static let monthNames = ["january", "february", "march", "april", "may", "june",
+                                     "july", "august", "september", "october", "november", "december"]
+
     /// "May-Sep", "Nov–Mar" (wraps), "Jan, Feb", "3/4/5", "Spring",
-    /// "late February", "year-round".
+    /// "late February", "year-round", "mid-Aug–Dec (low water)",
+    /// "Jun–Sep or Dec–Mar", "Memorial Day weekend", "holidays".
     static func parseMonths(_ text: String) -> [Int] {
         let lower = text.lowercased()
         let compact = normalize(lower)
@@ -255,54 +332,141 @@ nonisolated enum TripRowMapper {
             return Array(1...12)
         }
 
+        // Parenthetical notes ("(permit)", "(Feb = Nude Festival)") qualify
+        // the season rather than define it, and their hyphens ("year-round
+        // locals") would break range parsing.
+        var stripped = lower.replacingOccurrences(of: #"\([^)]*\)"#, with: " ",
+                                                  options: .regularExpression)
+        if stripped.trimmingCharacters(in: .whitespaces).isEmpty { stripped = lower }
+
         var months = Set<Int>()
-        let unified = lower
+        let unified = stripped
             .replacingOccurrences(of: "–", with: "-")
             .replacingOccurrences(of: "—", with: "-")
             .replacingOccurrences(of: " to ", with: "-")
             .replacingOccurrences(of: " through ", with: "-")
             .replacingOccurrences(of: " thru ", with: "-")
             .replacingOccurrences(of: " and ", with: ",")
+            .replacingOccurrences(of: " or ", with: ",")
         let tokens = unified.split(whereSeparator: { ",;/&+|".contains($0) })
 
         for token in tokens {
+            // "mid-Aug–Dec" splits into three parts; the range runs from the
+            // first month named to the last.
             let parts = token.split(separator: "-", omittingEmptySubsequences: true)
-            if parts.count == 2, let start = month(in: parts[0]), let end = month(in: parts[1]) {
+            let named = parts.compactMap { month(in: $0) }
+            if named.count >= 2, let start = named.first, let end = named.last {
                 var m = start
                 while true {
                     months.insert(m)
                     if m == end { break }
                     m = m % 12 + 1          // wrap December → January
                 }
+            } else if let only = named.first {
+                months.insert(only)
             } else if let season = season(in: token) {
                 months.formUnion(season)
-            } else if let m = month(in: token) {
-                months.insert(m)
             }
         }
         return months.sorted()
     }
 
+    /// A month named by number, abbreviation ("Sep", "Sept") or full name —
+    /// but not words that merely start like one ("Mardi Gras", "Marathon").
     private static func month(in text: Substring) -> Int? {
         for word in text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
             if let n = Int(word), (1...12).contains(n) { return n }
             let w = word.lowercased()
-            if w.count >= 3, let index = monthPrefixes.firstIndex(where: { w.hasPrefix($0) }) {
+            guard w.count >= 3 else { continue }
+            if let index = monthNames.firstIndex(where: { $0.hasPrefix(w) }) {
                 return index + 1
             }
         }
         return nil
     }
 
+    /// Seasons and the holidays events are usually pinned to, by word.
     private static func season(in text: Substring) -> [Int]? {
-        let w = normalize(String(text))
-        switch w {
-        case "spring": return [3, 4, 5]
-        case "summer": return [6, 7, 8]
-        case "fall", "autumn": return [9, 10, 11]
-        case "winter": return [12, 1, 2]
-        default: return nil
+        var found = Set<Int>()
+        for word in text.split(whereSeparator: { !$0.isLetter }).map({ $0.lowercased() }) {
+            switch word {
+            case "spring": found.formUnion([3, 4, 5])
+            case "summer": found.formUnion([6, 7, 8])
+            case "fall", "autumn": found.formUnion([9, 10, 11])
+            case "winter": found.formUnion([12, 1, 2])
+            case "memorial": found.insert(5)
+            case "labor", "labour": found.insert(9)
+            case "thanksgiving": found.insert(11)
+            case "christmas", "xmas": found.insert(12)
+            case "holiday", "holidays": found.formUnion([11, 12])
+            default: break
+            }
         }
+        return found.isEmpty ? nil : found.sorted()
+    }
+
+    // MARK: Master-list columns
+
+    /// "1 · Short road trip" → drive, labelled "Short road trip".
+    static func parseTier(_ text: String) -> (mode: TravelMode, label: String)? {
+        // The leading number, whole — so a "Distance" column of miles ("120")
+        // isn't read as tier 1.
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let tier = Int(String(trimmed.prefix(while: \.isNumber))),
+              (1...4).contains(tier) else { return nil }
+        let afterDot = text.split(separator: "·", maxSplits: 1).dropFirst().first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        let defaults = ["Short road trip", "Long road trip", "Nonstop flight", "Multi-stop flight"]
+        let mode: TravelMode = tier <= 2 ? .drive : tier == 3 ? .nonstop : .connecting
+        return (mode, afterDot.isEmpty ? defaults[tier - 1] : afterDot)
+    }
+
+    static func parseComfort(_ text: String) -> ComfortRating {
+        switch normalize(text) {
+        case "celebrated": .celebrated
+        case "welcome", "welcoming", "accepted": .welcome
+        case "mixed": .mixed
+        case "nottypical", "notwelcome": .notTypical
+        default: .unknown
+        }
+    }
+
+    /// A ✓, an emoji, or any other mark counts — only blank or an explicit
+    /// "no" doesn't.
+    static func isMarked(_ text: String) -> Bool {
+        if let bool = parseBool(text) { return bool }
+        return !text.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private static let beachWords: Set<String> = [
+        "beach", "beaches", "cove", "coves", "coast", "bay", "island", "islands", "sea",
+        "ocean", "playa", "cala", "calas", "reef", "atoll", "shore", "strand", "sandbar"]
+
+    /// Trip types from the ✓ columns. 🌊 Swim becomes Beach when the row
+    /// sounds coastal and Swim & Lakes otherwise; snow is picked up from the
+    /// name or summary, since the master list has no snow column.
+    static func flagTypes(columns: [Field: Int], value: (Field) -> String,
+                          text: String) -> [TripType] {
+        guard Field.flags.contains(where: { columns[$0] != nil }) else { return [] }
+        let words = Set(text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        var types: [TripType] = []
+        if isMarked(value(.springsFlag)) { types.append(.hotSprings) }
+        if isMarked(value(.swimFlag)) {
+            types.append(words.isDisjoint(with: beachWords) ? .lakes : .beach)
+        }
+        if isMarked(value(.clothingOptionalFlag)) { types.append(.clothingOptional) }
+        if isMarked(value(.eventFlag)) { types.append(.festival) }
+        if isMarked(value(.wildFlag)) {
+            types.append(.hiking)
+            if words.contains(where: { $0.hasPrefix("backpack") || $0 == "overnight" || $0 == "trek" }) {
+                types.append(.backpacking)
+            }
+        }
+        if isMarked(value(.artFlag)) { types.append(.culture) }
+        if words.contains("snow") || words.contains("ski") || words.contains("sledding") {
+            types.append(.snow)
+        }
+        return types
     }
 
     /// nil = blank or unrecognized, so the caller's default applies.
@@ -337,6 +501,13 @@ nonisolated enum TripRowMapper {
         .festival: ["festival", "fest", "concert", "music"],
         .roadTrip: ["roadtrip", "road", "drive", "scenicdrive"],
     ]
+
+    /// Pieces of a Types cell that match no trip type ("museum").
+    static func unrecognizedTypeTokens(_ text: String) -> [String] {
+        text.split(whereSeparator: { ",;/|&+".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !normalize($0).isEmpty && parseTypes($0).isEmpty }
+    }
 
     static func parseTypes(_ text: String) -> [TripType] {
         var found: [TripType] = []

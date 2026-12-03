@@ -565,3 +565,118 @@ struct PlannedTripTests {
         #expect(items.contains("Tire chains + gloves"))
     }
 }
+
+// MARK: - Master destination list import
+
+struct MasterListImportTests {
+
+    private let header = ["Destination / Event", "Distance Tier", "Region / Group", "♨️ Springs",
+                          "🌊 Swim", "👙 Cloth-Opt", "🔥 Event", "🏕 Wild", "🎨 Art",
+                          "👨‍👩‍👧 Family", "🌈 Femme", "Best Months", "Summary", "Link"]
+
+    private func row(_ name: String, tier: String, region: String = "", springs: String = "",
+                     swim: String = "", co: String = "", event: String = "", wild: String = "",
+                     art: String = "", family: String = "", femme: String = "",
+                     months: String, summary: String = "") -> [String] {
+        [name, tier, region, springs, swim, co, event, wild, art, family, femme, months, summary, "Link"]
+    }
+
+    @Test func mapsMasterListColumns() throws {
+        let rows = [
+            header,
+            row("Black's Beach", tier: "1 · Short road trip", swim: "✓", co: "✓",
+                femme: "Celebrated", months: "year-round",
+                summary: "Dramatic cliffs, tight naturist community below Torrey Pines."),
+            row("Big Bear / Wrightwood snow days", tier: "1 · Short road trip", family: "✓",
+                femme: "Welcome", months: "Dec–Mar", summary: "Sledding and first ski runs."),
+            row("Bombay Beach Biennale", tier: "1 · Short road trip", event: "✓", art: "✓",
+                femme: "Celebrated", months: "spring (dates semi-secret)"),
+            row("Fossil Creek, Arizona", tier: "2 · Long road trip", swim: "✓", wild: "✓",
+                family: "✓", months: "Apr–Oct (permit)", summary: "Travertine-blue spring creek pools."),
+            row("Berlin lakes & FKK culture", tier: "4 · Multi-stop flight", region: "Europe",
+                swim: "✓", co: "✓", event: "🔥", art: "🎨", months: "Jun–Sep"),
+        ]
+        let ideas = try #require(TripRowMapper.map(rows: rows))
+        #expect(ideas.count == 5)
+
+        let blacks = ideas[0].destination
+        #expect(blacks.tripTypes == [.beach, .clothingOptional])
+        #expect(blacks.travelMode == .drive)
+        #expect(blacks.travelLabel == "Short road trip")
+        #expect(blacks.driveableHint)
+        #expect(blacks.comfort == .celebrated)
+        #expect(blacks.link == "")                       // "Link" display text isn't a URL
+        #expect(blacks.monthFit.count == 12)
+        #expect(ideas[0].unclear.isEmpty)
+
+        let bigBear = ideas[1]
+        #expect(bigBear.destination.tripTypes == [.snow])
+        #expect(bigBear.destination.kidFriendly)
+        #expect(!bigBear.needsReview)
+
+        #expect(ideas[2].destination.tripTypes == [.festival, .culture])
+        #expect(ideas[2].destination.fit(forMonth: 4) == .prime)
+
+        #expect(ideas[3].destination.tripTypes == [.lakes, .hiking])
+        #expect(ideas[3].destination.fit(forMonth: 7) == .prime)
+
+        let berlin = ideas[4].destination
+        #expect(berlin.tripTypes == [.lakes, .clothingOptional, .festival, .culture])
+        #expect(berlin.travelMode == .connecting)
+        #expect(berlin.region == "Europe")
+    }
+
+    @Test func unparsedCellsAreHandedToTheResolver() throws {
+        let rows = [
+            ["Name", "Type", "Season", "Vibe", "Femme"],
+            ["Dallas (DFW)", "", "holidays", "family anchor", "Mixed"],
+            ["Mystery Fest", "museum, Festival", "dates TBD", "", "sort of"],
+        ]
+        let ideas = try #require(TripRowMapper.map(rows: rows))
+
+        let dallas = ideas[0]
+        #expect(dallas.destination.fit(forMonth: 12) == .prime)
+        #expect(dallas.unclear == ["Trip Types": "(blank)"])
+        #expect(dallas.otherColumns == ["Vibe": "family anchor"])
+
+        let mystery = ideas[1]
+        #expect(mystery.destination.tripTypes == [.festival])
+        #expect(mystery.unclear["Trip Types"] == "museum")
+        #expect(mystery.unclear["Best Months"] == "dates TBD")
+        #expect(mystery.unclear["Femme / Comfort"] == "sort of")
+        #expect(mystery.needsReview)
+
+        let prompt = ImportResolver.prompt(for: mystery)
+        #expect(prompt.contains("Destination: Mystery Fest"))
+        #expect(prompt.contains("- Best Months: \"dates TBD\""))
+        #expect(prompt.contains("Trip types already known: Festival"))
+    }
+
+    @Test(arguments: [
+        ("Memorial Day weekend", [5]),
+        ("holidays", [11, 12]),
+        ("Jun–Sep or Dec–Mar", [1, 2, 3, 6, 7, 8, 9, 12]),
+        ("mid-Aug–Dec (low water)", [8, 9, 10, 11, 12]),
+        ("Jun–Sep (year-round locals)", [6, 7, 8, 9]),
+        ("Apr–May (Jazz Fest), Feb (Mardi Gras)", [2, 4, 5]),
+        ("spring (dates semi-secret)", [3, 4, 5]),
+        ("mid–late Oct", [10]),
+        ("May & Oct", [5, 10]),
+        ("late Jul–mid Sep", [7, 8, 9]),
+    ])
+    func parsesMasterListSeasons(text: String, expected: [Int]) {
+        #expect(TripRowMapper.parseMonths(text) == expected)
+    }
+
+    @Test func parsesTierAndComfort() {
+        #expect(TripRowMapper.parseTier("1 · Short road trip")?.mode == .drive)
+        #expect(TripRowMapper.parseTier("1 · Short road trip")?.label == "Short road trip")
+        #expect(TripRowMapper.parseTier("3")?.mode == .nonstop)
+        #expect(TripRowMapper.parseTier("3")?.label == "Nonstop flight")
+        #expect(TripRowMapper.parseTier("4 · Multi-stop flight")?.mode == .connecting)
+        #expect(TripRowMapper.parseTier("120") == nil)   // miles, not a tier
+        #expect(TripRowMapper.parseComfort("Not typical") == .notTypical)
+        #expect(TripRowMapper.parseComfort("Welcome") == .welcome)
+        #expect(TripRowMapper.parseComfort("") == .unknown)
+    }
+}
