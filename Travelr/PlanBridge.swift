@@ -10,12 +10,41 @@ import WeShouldGoDomain
 /// reminders, sharing — instead of a lighter copy.
 enum PlanBridge {
 
+    /// When and how long, from what the person said ("in April for a
+    /// week") with the destination's own season and trip length filling
+    /// the gaps:
+    /// - start: a stated date, else the first Saturday of a stated month,
+    ///   else `fallbackStart`, else the destination's next peak month.
+    /// - nights: stated, else the destination's suggested length.
+    static func timing(from description: TripDescription?, destination: Destination,
+                       fallbackStart: Date? = nil, today: Date = .now) -> (start: Date?, nights: Int) {
+        let nights = description?.nights.map { max(1, $0) } ?? destination.suggestedNights
+        if let start = description?.start {
+            return (start.date(atMinutes: 12 * 60, in: .current), nights)
+        }
+        if let window = description?.targetWindow,
+           let month = month(in: window),
+           let start = RecommendationEngine.firstSaturday(ofMonth: month, onOrAfter: today) {
+            return (start, nights)
+        }
+        return (fallbackStart ?? RecommendationEngine.suggestedStart(for: destination, today: today), nights)
+    }
+
+    /// "April 2027" → 4.
+    static func month(in text: String) -> Int? {
+        let lower = text.lowercased()
+        return Calendar(identifier: .gregorian).monthSymbols
+            .firstIndex { lower.contains($0.lowercased()) }
+            .map { $0 + 1 }
+    }
+
     /// The New Trip prefill for a destination.
-    static func prefill(for destination: Destination, start: Date?, party: TravelParty) -> TripPrefill {
+    static func prefill(for destination: Destination, start: Date?, party: TravelParty,
+                        nights: Int? = nil, itinerary: TripItinerary? = nil) -> TripPrefill {
         var window: ClosedRange<LocalDate>?
         if let start {
             let first = LocalDate(start, in: .current)
-            window = first...first.adding(days: destination.suggestedNights)
+            window = first...first.adding(days: nights ?? destination.suggestedNights)
         }
         let mode: WeShouldGoAI.TravelMode?
         switch destination.travelMode {
@@ -40,7 +69,8 @@ enum PlanBridge {
             tags: tags,
             adultsOnly: party != .family,
             bookAheadDays: destination.bookAheadDays,
-            anchorBooking: destination.anchorBooking)
+            anchorBooking: destination.anchorBooking,
+            itinerary: itinerary)
     }
 
     /// Whether a planned trip already covers this destination, matched by
@@ -73,6 +103,8 @@ struct AddToPlanSheet: View {
     let destination: Destination
     let suggestedStart: Date?
     let party: TravelParty
+    var nights: Int? = nil
+    var itinerary: TripItinerary? = nil
 
     @Environment(AppModel.self) private var app
     @State private var isReady = false
@@ -89,7 +121,8 @@ struct AddToPlanSheet: View {
         .modelContainer(app.container)
         .onAppear {
             guard !isReady else { return }
-            app.newTripPrefill = PlanBridge.prefill(for: destination, start: suggestedStart, party: party)
+            app.newTripPrefill = PlanBridge.prefill(for: destination, start: suggestedStart, party: party,
+                                                    nights: nights, itinerary: itinerary)
             isReady = true
         }
     }

@@ -166,7 +166,7 @@ nonisolated enum TripPlanner {
         }
     }
 
-    private static func claudeKey() throws -> String {
+    static func claudeKey() throws -> String {
         guard let key = KeychainStore.string(for: ClaudeTripPlanner.keychainAccount),
               !key.isEmpty else { throw PlannerError.missingAPIKey }
         return key
@@ -311,7 +311,7 @@ nonisolated enum TripPlanner {
         a text field empty rather than guess.
         """
 
-    private static func makeSession(cloud: Bool, instructions: String) throws -> LanguageModelSession {
+    static func makeSession(cloud: Bool, instructions: String) throws -> LanguageModelSession {
         if cloud {
             let model = PrivateCloudComputeLanguageModel()
             guard model.isAvailable else {

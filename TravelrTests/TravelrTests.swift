@@ -656,3 +656,80 @@ struct PlanBridgeTests {
         #expect(prefill.tags == ["beach", "clothing-optional", "international"])
     }
 }
+
+// MARK: - Itinerary
+
+struct ItineraryPlannerTests {
+
+    @Test(arguments: [
+        ("09:30", 570), ("9:30 AM", 570), ("2pm", 840), ("12am", 0), ("12:15 pm", 735),
+        ("14:00", 840), ("25:00", nil), ("morning", nil),
+    ] as [(String, Int?)])
+    func parsesTimes(text: String, expected: Int?) {
+        #expect(ItineraryPlanner.minutes(from: text) == expected)
+    }
+
+    @Test func promptCarriesDatesPeopleAndRequest() {
+        var maui = destination("Maui")
+        maui.region = "Hawaii"
+        let request = ItineraryRequest(destination: maui,
+                                       notes: "somewhere warm with a beach in April for a week",
+                                       start: day(2027, 4, 3), nights: 7,
+                                       travelers: "2 adults, kids aged 2 and 5",
+                                       homeName: "Vista, CA", hasNappers: true)
+        #expect(request.dayCount == 8)
+        let prompt = ItineraryPlanner.prompt(for: request, days: 7, stopsPerDay: 4)
+        #expect(prompt.contains("Destination: Maui, Hawaii"))
+        #expect(prompt.contains("7 nights starting Saturday, April 3, 2027"))
+        #expect(prompt.contains("Day 8 is departure day"))
+        #expect(prompt.contains("2 adults, kids aged 2 and 5"))
+        #expect(prompt.contains("naps midday"))
+        #expect(prompt.contains("Plan Day 1 through Day 7, at most 4 stops a day"))
+    }
+
+    @Test func decodesClaudeItinerary() throws {
+        let input = """
+        {"stay_area": "Kīhei", "stay_reason": "Calm water and easy beaches.",
+         "days": [
+           {"title": "Arrive", "stops": [
+             {"time": "15:00", "title": "Check in and pool", "place_name": "", "category": "other", "note": ""},
+             {"time": "18:30", "title": "Dinner", "place_name": "Coconut's Fish Cafe", "category": "food", "note": "No reservations."}
+           ]},
+           {"title": "Beach day", "stops": [
+             {"time": "8:00", "title": "Snorkel", "place_name": "Kamaole Beach III", "category": "unknown", "note": ""}
+           ]}
+         ],
+         "tips": ["Book the snorkel boat early"], "source_urls": ["https://example.com", "x"]}
+        """
+        let plan = try ClaudeTripPlanner.decodeItinerary(Data(input.utf8))
+        #expect(plan.stayArea == "Kīhei")
+        #expect(plan.days.map(\.index) == [0, 1])
+        #expect(plan.days[0].stops[1].minutes == 18 * 60 + 30)
+        #expect(plan.days[0].stops[1].placeName == "Coconut's Fish Cafe")
+        #expect(plan.days[1].stops[0].category == "other")
+        #expect(plan.sources == ["https://example.com"])
+    }
+}
+
+@MainActor
+struct DescribedTimingTests {
+
+    @Test func monthAndWeekFromTheDescription() {
+        var described = TripDescription()
+        described.targetWindow = "April 2027"
+        described.nights = 7
+        let timing = PlanBridge.timing(from: described, destination: destination("Maui"),
+                                       today: day(2026, 12, 3))
+        #expect(timing.start == day(2027, 4, 3))      // first Saturday in April
+        #expect(timing.nights == 7)
+    }
+
+    @Test func fallsBackToTheDestination() {
+        var pick = destination("Big Bear", prime: [1])
+        pick.minDays = 2
+        pick.maxDays = 3
+        let timing = PlanBridge.timing(from: nil, destination: pick, today: day(2026, 12, 3))
+        #expect(timing.start == day(2027, 1, 2))
+        #expect(timing.nights == 2)                    // 2–3 day trip → 3 days → 2 nights
+    }
+}

@@ -100,6 +100,9 @@ struct TripPrefill {
     /// trip is saved with dates.
     var bookAheadDays = 0
     var anchorBooking = ""
+    /// A day-by-day plan from Travelr's itinerary planner, added to the trip
+    /// on save.
+    var itinerary: TripItinerary? = nil
 }
 
 /// Create (trip == nil) or edit a trip's basics.
@@ -572,11 +575,14 @@ struct TripEditorSheet: View {
         if isNew, target.status == .planning, !draft.hasDates {
             target.status = .idea
         }
+        var plannedPlaces: [Place] = []
         if isNew {
             addGettingThere(to: target)
             addBookingReminder(to: target)
+            plannedPlaces = addItinerary(to: target)
         }
         app.repository.trySave()
+        if !plannedPlaces.isEmpty { locate(plannedPlaces) }
         if isNew { app.selectedTripID = target.id }
         dismiss()
     }
@@ -593,6 +599,73 @@ struct TripEditorSheet: View {
                                 message: String(localized: "Book for \(draft.title): \(what)"))
         app.context.insert(reminder)
         reminder.trip = trip
+    }
+
+    /// The itinerary's days become the trip's plan: named places as planned
+    /// stops (on the timeline and the map), other activities as itinerary
+    /// items, where to stay on day 1, and the tips as a trip note.
+    /// - Returns: the new places, to look up on the map after saving.
+    private func addItinerary(to trip: Trip) -> [Place] {
+        guard let plan = prefill?.itinerary else { return [] }
+        let lastDay = draft.hasDates ? max(0, draft.start.days(until: max(draft.start, draft.end))) : Int.max
+        var places: [Place] = []
+
+        if !plan.stayArea.isEmpty {
+            let stay = app.repository.addItineraryItem(
+                to: trip, dayIndex: 0, title: String(localized: "Stay around \(plan.stayArea)"))
+            stay.notes = plan.stayReason
+        }
+        for day in plan.days where day.index <= lastDay {
+            for (order, stop) in day.stops.enumerated() {
+                if stop.placeName.isEmpty {
+                    let item = app.repository.addItineraryItem(to: trip, dayIndex: day.index, title: stop.title)
+                    item.startMinutes = stop.minutes
+                    item.notes = stop.note
+                } else {
+                    let place = app.repository.addPlace(to: trip, name: stop.placeName, status: .planned)
+                    place.category = PlaceCategory(rawValue: stop.category) ?? .sight
+                    place.dayIndex = day.index
+                    place.startMinutes = stop.minutes
+                    place.orderInDay = order
+                    place.foundVia = .brainstorm
+                    let what = stop.title == stop.placeName ? "" : stop.title
+                    place.notes = [what, stop.note].filter { !$0.isEmpty }.joined(separator: " — ")
+                    places.append(place)
+                }
+            }
+        }
+        if !plan.tips.isEmpty {
+            let note = Note(body: plan.tips.map { "• \($0)" }.joined(separator: "\n"))
+            app.context.insert(note)
+            note.trip = trip
+        }
+        trip.source = .brainstorm
+        return places
+    }
+
+    /// Best-effort Apple Maps lookup for the itinerary's places, near the
+    /// destination, so they show on the trip map.
+    private func locate(_ places: [Place]) {
+        let near = draft.destinationLatitude.flatMap { lat in
+            draft.destinationLongitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) }
+        }
+        let destination = draft.destinationName
+        let repository = app.repository
+        Task {
+            for place in places.prefix(20) {
+                let request = MKLocalSearch.Request()
+                request.naturalLanguageQuery = near == nil ? "\(place.name), \(destination)" : place.name
+                if let near {
+                    request.region = MKCoordinateRegion(center: near, latitudinalMeters: 60_000, longitudinalMeters: 60_000)
+                }
+                guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else { continue }
+                let result = PlaceSearchResult(item)
+                place.latitude = result.latitude
+                place.longitude = result.longitude
+                if place.address.isEmpty { place.address = result.address }
+            }
+            repository.trySave()
+        }
     }
 
     /// Drive trips get legs from home (and back); MapKit fills in the times after saving.

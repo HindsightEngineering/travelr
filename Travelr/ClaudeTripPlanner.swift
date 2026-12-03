@@ -41,8 +41,117 @@ nonisolated enum ClaudeTripPlanner {
         return plans
     }
 
+    // MARK: - Itinerary
+
+    static let itineraryToolName = "save_itinerary"
+
+    /// A day-by-day plan for a chosen destination.
+    static func itinerary(prompt: String, apiKey: String) async throws -> TripItinerary {
+        let (input, sources) = try await run(prompt: prompt, system: itinerarySystemPrompt,
+                                             tool: itineraryTool, toolName: itineraryToolName,
+                                             apiKey: apiKey, maxSearches: 5)
+        var plan = try decodeItinerary(input)
+        if plan.sources.isEmpty { plan.sources = Array(sources.prefix(6)) }
+        guard !plan.days.isEmpty else { throw PlannerError.noPlan }
+        return plan
+    }
+
+    private static let itinerarySystemPrompt = """
+        You plan relaxed, realistic trip itineraries for a family. Prefer a few \
+        good stops over a packed schedule, group stops that are near each other, \
+        put meals at sensible times, and keep arrival and departure days light.
+
+        Use web search to check what decides the plan: seasonal openings and \
+        closures, opening days, reservations or permits that must be booked \
+        ahead, and events on those dates. A few focused searches are enough.
+
+        Then call \(itineraryToolName) exactly once. Times are 24-hour HH:mm. \
+        place_name is a specific real place, or empty for a general activity \
+        ("Pool time"). Tips are short and practical. source_urls are pages you \
+        relied on.
+        """
+
+    private static var itineraryTool: [String: Any] {
+        let stop: [String: Any] = [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["time", "title", "place_name", "category", "note"],
+            "properties": [
+                "time": ["type": "string", "description": "Start time, 24-hour HH:mm."],
+                "title": ["type": "string", "description": "What to do, short."],
+                "place_name": ["type": "string", "description": "Specific named place, or empty."],
+                "category": ["type": "string", "enum": ItineraryPlanner.categories],
+                "note": ["type": "string", "description": "One short practical note, or empty."],
+            ] as [String: Any],
+        ]
+        let day: [String: Any] = [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "stops"],
+            "properties": [
+                "title": ["type": "string", "description": "Short theme for the day."],
+                "stops": ["type": "array", "items": stop],
+            ] as [String: Any],
+        ]
+        return [
+            "name": itineraryToolName,
+            "description": "Save the finished itinerary, Day 1 first. Call exactly once, after any research.",
+            "strict": true,
+            "input_schema": [
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["stay_area", "stay_reason", "days", "tips", "source_urls"],
+                "properties": [
+                    "stay_area": ["type": "string", "description": "Neighborhood or town to stay in."],
+                    "stay_reason": ["type": "string", "description": "One sentence on why."],
+                    "days": ["type": "array", "items": day],
+                    "tips": ["type": "array", "items": ["type": "string"]],
+                    "source_urls": ["type": "array", "items": ["type": "string"]],
+                ] as [String: Any],
+            ] as [String: Any],
+        ]
+    }
+
+    private struct ItineraryInput: Decodable {
+        struct Stop: Decodable {
+            var time: String
+            var title: String
+            var placeName: String
+            var category: String
+            var note: String
+        }
+        struct Day: Decodable {
+            var title: String
+            var stops: [Stop]
+        }
+        var stayArea: String
+        var stayReason: String
+        var days: [Day]
+        var tips: [String]
+        var sourceUrls: [String]?
+    }
+
+    static func decodeItinerary(_ data: Data) throws -> TripItinerary {
+        let input = try decoder.decode(ItineraryInput.self, from: data)
+        return TripItinerary(
+            stayArea: input.stayArea,
+            stayReason: input.stayReason,
+            days: input.days.prefix(ItineraryPlanner.cloudDayLimit).enumerated().map { index, day in
+                TripItinerary.Day(index: index, title: day.title, stops: day.stops.prefix(6).map { stop in
+                    TripItinerary.Stop(
+                        minutes: ItineraryPlanner.minutes(from: stop.time),
+                        title: stop.title,
+                        placeName: stop.placeName.trimmingCharacters(in: .whitespacesAndNewlines),
+                        category: ItineraryPlanner.categories.contains(stop.category) ? stop.category : "other",
+                        note: stop.note)
+                })
+            },
+            tips: Array(input.tips.prefix(4)),
+            sources: (input.sourceUrls ?? []).filter { $0.hasPrefix("https://") || $0.hasPrefix("http://") })
+    }
+
     /// One Messages API conversation that ends when Claude calls `toolName`.
-    private static func run(prompt: String, system: String, tool: [String: Any],
+    static func run(prompt: String, system: String, tool: [String: Any],
                             toolName: String, apiKey: String,
                             maxSearches: Int = 5) async throws -> (Data, [String]) {
         var messages: [[String: Any]] = [["role": "user", "content": prompt]]

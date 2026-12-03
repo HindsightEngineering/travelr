@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import WeShouldGoAI
+import WeShouldGoDomain
 
 /// Several destinations matching a described trip. The person picks which
 /// to save to My Trips, or plans one straight away.
@@ -24,7 +26,10 @@ struct TripOptionsView: View {
     /// Option id → the idea it was saved as, this session.
     @State private var saved: [String: TripIdea] = [:]
     @State private var isSaving = false
-    @State private var planTarget: PlanTarget?
+    @State private var itineraryTarget: ItineraryTarget?
+    /// Dates, length and people read from the description ("in April for a
+    /// week"), shared by every option.
+    @State private var described: TripDescription?
 
     private var engine: PlannerEngine { PlannerEngine(rawValue: engineRaw) ?? .onDevice }
 
@@ -100,10 +105,13 @@ struct TripOptionsView: View {
         .task {
             if options.isEmpty && !isLoading { await load() }
         }
-        .sheet(item: $planTarget) { target in
-            AddToPlanSheet(destination: target.destination,
-                           suggestedStart: RecommendationEngine.suggestedStart(for: target.destination),
-                           party: TravelParty(rawValue: defaultParty) ?? .family)
+        .task {
+            guard described == nil else { return }
+            described = await TripDescriptionParser.parse(
+                notes, today: .today(), travelerNames: app.travelers().map(\.name), airportCodes: [])
+        }
+        .navigationDestination(item: $itineraryTarget) { target in
+            ItineraryPreviewView(target: target)
         }
     }
 
@@ -187,7 +195,12 @@ struct TripOptionsView: View {
                     Button("Plan It", systemImage: "calendar.badge.plus") {
                         Task {
                             let idea = await save(option)
-                            planTarget = PlanTarget(destination: idea.destination)
+                            let timing = PlanBridge.timing(from: described, destination: idea.destination)
+                            itineraryTarget = ItineraryTarget(destination: idea.destination,
+                                                              fitReason: option.fitReason,
+                                                              notes: notes,
+                                                              start: timing.start,
+                                                              nights: timing.nights)
                         }
                     }
                     .buttonStyle(.bordered)

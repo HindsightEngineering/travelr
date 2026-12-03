@@ -13,7 +13,7 @@ struct ResultsView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
     @Query private var ideas: [TripIdea]
-    @State private var planning: ScoredDestination?
+    @State private var itineraryTarget: ItineraryTarget?
 
     var body: some View {
         let savedKeys = Set(ideas.map(\.dedupKey))
@@ -31,7 +31,11 @@ struct ResultsView: View {
                             canSave: pool == .curated,
                             isSaved: savedKeys.contains(TripIdea.dedupKey(name: item.destination.name,
                                                                           region: item.destination.region)),
-                            onPlan: { planning = item },
+                            onPlan: {
+                                itineraryTarget = ItineraryTarget(destination: item.destination,
+                                                                  start: item.suggestedStart,
+                                                                  nights: item.destination.suggestedNights)
+                            },
                             onSave: { save(item.destination) })
                     }
                 } header: {
@@ -62,10 +66,8 @@ struct ResultsView: View {
             }
         }
         .navigationTitle("Recommendations")
-        .sheet(item: $planning) { item in
-            AddToPlanSheet(destination: item.destination,
-                           suggestedStart: item.suggestedStart,
-                           party: party)
+        .navigationDestination(item: $itineraryTarget) { target in
+            ItineraryPreviewView(target: target)
         }
     }
 

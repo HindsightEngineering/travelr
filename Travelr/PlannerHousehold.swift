@@ -31,6 +31,37 @@ extension AppModel {
             .max()
     }
 
+    /// "2 adults, kids aged 2 and 5" for planner prompts, from Family; falls
+    /// back to the party's own description when Family is empty.
+    func travelersSummary(for party: TravelParty) -> (text: String, hasNappers: Bool) {
+        let today = LocalDate.today()
+        let ages = travelers().map { $0.info.age(on: today) }
+        let kidAges = ages.compactMap { $0 }.filter { $0 < 18 }.sorted()
+        let adults = ages.filter { ($0 ?? 18) >= 18 }.count
+        guard !ages.isEmpty else {
+            switch party {
+            case .family: return ("A family with kids", false)
+            case .couple: return ("Two adults", false)
+            case .solo: return ("One adult", false)
+            }
+        }
+        switch party {
+        case .solo:
+            return ("One adult", false)
+        case .couple:
+            return (adults == 1 ? "One adult" : "\(max(adults, 2)) adults", false)
+        case .family:
+            var parts = [adults == 1 ? "1 adult" : "\(adults) adults"]
+            if !kidAges.isEmpty {
+                let list = kidAges.map(String.init)
+                let joined = list.count == 1 ? list[0]
+                    : list.dropLast().joined(separator: ", ") + " and " + list.last!
+                parts.append(kidAges.count == 1 ? "a kid aged \(joined)" : "kids aged \(joined)")
+            }
+            return (parts.joined(separator: ", "), kidAges.contains { $0 < 4 })
+        }
+    }
+
     /// Travelr kept its own home location before the trip planner moved in.
     /// Copies it into the household once, if the household has none.
     func migrateTravelrHomeIfNeeded(defaults: UserDefaults = .standard) {
