@@ -15,6 +15,10 @@ struct TravelrApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             TripIdea.self,
+            PlannedTrip.self,
+            TripBooking.self,
+            TripStop.self,
+            PackingItem.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 

@@ -1,7 +1,8 @@
 import SwiftUI
 import SwiftData
 
-/// Jot down a trip idea in a few words; the trip planner fills in the rest.
+/// Jot down a trip idea in a few words; the trip planner suggests several
+/// destinations that match, and the person saves the ones they want.
 /// Opened from the main screen, the Trips tab, the Action Button / Control
 /// Center control, the widget, and Siri.
 struct QuickAddView: View {
@@ -10,9 +11,7 @@ struct QuickAddView: View {
     @AppStorage(PlannerEngine.storageKey) private var engineRaw = PlannerEngine.onDevice.rawValue
 
     @State private var notes = ""
-    @State private var isPlanning = false
-    @State private var errorMessage: String?
-    @State private var notice: String?
+    @State private var optionsRequest: OptionsRequest?
     @State private var savedIdea: TripIdea?
     @FocusState private var notesFocused: Bool
 
@@ -35,29 +34,20 @@ struct QuickAddView: View {
 
                 Section {
                     Button {
-                        plan()
+                        optionsRequest = OptionsRequest(notes: trimmedNotes)
+                        notesFocused = false
                     } label: {
-                        HStack {
-                            Label(isPlanning ? engine.workingLabel : "Plan It with \(engine.shortName)",
-                                  systemImage: "sparkles")
-                            if isPlanning {
-                                Spacer()
-                                ProgressView()
-                            }
-                        }
+                        Label("Find Trip Options with \(engine.shortName)", systemImage: "sparkles")
                     }
-                    .disabled(trimmedNotes.isEmpty || isPlanning)
+                    .disabled(trimmedNotes.isEmpty)
 
                     Button("Save Notes Only", systemImage: "square.and.pencil") {
                         saveNotesOnly()
                     }
-                    .disabled(trimmedNotes.isEmpty || isPlanning)
+                    .disabled(trimmedNotes.isEmpty)
                 } footer: {
-                    if let errorMessage {
-                        Text(errorMessage).foregroundStyle(.red)
-                    } else {
-                        Text(engine.detail + " Change the planner in Settings.")
-                    }
+                    Text("Options gives you several destinations that match — pick the ones to keep. "
+                         + engine.detail + " Change the planner in Settings.")
                 }
             }
             .navigationTitle("New Trip Idea")
@@ -65,11 +55,13 @@ struct QuickAddView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                        .disabled(isPlanning)
                 }
             }
+            .navigationDestination(item: $optionsRequest) { request in
+                TripOptionsView(notes: request.notes, onDone: { dismiss() })
+            }
             .navigationDestination(item: $savedIdea) { idea in
-                TripIdeaEditor(idea: idea, notice: notice)
+                TripIdeaEditor(idea: idea)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { dismiss() }
@@ -78,28 +70,6 @@ struct QuickAddView: View {
                     .navigationBarBackButtonHidden()
             }
             .onAppear { notesFocused = true }
-            .interactiveDismissDisabled(isPlanning)
-        }
-    }
-
-    private func plan() {
-        let notes = trimmedNotes
-        let engine = engine
-        isPlanning = true
-        errorMessage = nil
-        notesFocused = false
-        Task {
-            do {
-                let plan = try await TripPlanner.plan(notes: notes, existing: nil, engine: engine)
-                let idea = makeIdea(notes: notes)
-                await idea.apply(plan)
-                context.insert(idea)
-                notice = plan.notice
-                savedIdea = idea
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-            isPlanning = false
         }
     }
 
@@ -131,5 +101,5 @@ extension Destination {
 
 #Preview {
     QuickAddView()
-        .modelContainer(for: TripIdea.self, inMemory: true)
+        .modelContainer(for: [TripIdea.self, PlannedTrip.self], inMemory: true)
 }

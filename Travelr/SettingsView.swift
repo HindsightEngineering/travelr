@@ -18,6 +18,10 @@ struct SettingsView: View {
     @State private var isLocating = false
     @State private var locateFailed = false
 
+    // Household
+    @AppStorage(HouseholdSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
+    @AppStorage(HouseholdSettings.youngestBirthKey) private var youngestBirth = 0.0
+
     // Folder — bound so labels update the moment a folder is picked.
     @AppStorage(TripFolder.bookmarkKey) private var folderBookmark: Data?
     @AppStorage(TripFolder.autoImportKey) private var autoImport = false
@@ -36,6 +40,7 @@ struct SettingsView: View {
             Form {
                 homeSection
                 driveLimitSection
+                householdSection
                 plannerSection
                 folderSection
 
@@ -158,6 +163,35 @@ struct SettingsView: View {
         .disabled(!homeIsSet)
     }
 
+    // MARK: Household
+
+    private var householdSection: some View {
+        Section {
+            Picker("Usually Traveling", selection: $defaultParty) {
+                ForEach(TravelParty.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            Toggle("Young Kids", isOn: Binding(
+                get: { youngestBirth != 0 },
+                set: { on in
+                    youngestBirth = on
+                        ? (Calendar.current.date(byAdding: .year, value: -2, to: .now) ?? .now).timeIntervalSince1970
+                        : 0
+                }))
+            if youngestBirth != 0 {
+                DatePicker("Youngest Born",
+                           selection: Binding(
+                               get: { Date(timeIntervalSince1970: youngestBirth) },
+                               set: { youngestBirth = $0.timeIntervalSince1970 }),
+                           in: ...Date.now,
+                           displayedComponents: .date)
+            }
+        } header: {
+            Text("Household")
+        } footer: {
+            Text("The Finder starts with this group. With a birth date, trips that need older kids are set aside under \u{201C}Fits once the kids are older\u{201D} instead of being recommended.")
+        }
+    }
+
     // MARK: Trip planner
 
     private var plannerSection: some View {
@@ -251,5 +285,5 @@ struct SettingsView: View {
     SettingsView()
         .environment(TripImportCoordinator())
         .environment(AppRouter.shared)
-        .modelContainer(for: TripIdea.self, inMemory: true)
+        .modelContainer(for: [TripIdea.self, PlannedTrip.self], inMemory: true)
 }

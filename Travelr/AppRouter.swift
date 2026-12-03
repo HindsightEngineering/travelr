@@ -2,7 +2,7 @@ import SwiftUI
 import AppIntents
 
 enum AppTab: Hashable {
-    case finder, trips
+    case finder, plan, trips
 }
 
 /// App-wide navigation state, so entry points outside a view — the
@@ -27,16 +27,19 @@ final class AppRouter {
             selectedTab = .trips
         case .finder:
             selectedTab = .finder
+        case .plan:
+            selectedTab = .plan
         }
     }
 
-    /// travelr://add-idea, travelr://trips, travelr://finder
+    /// travelr://add-idea, travelr://trips, travelr://finder, travelr://plan
     func handle(_ url: URL) {
         guard url.scheme == "travelr" else { return }
         switch url.host() {
         case "add-idea": open(.addIdea)
         case "trips": open(.trips)
         case "finder": open(.finder)
+        case "plan": open(.plan)
         default: break
         }
     }
@@ -63,5 +66,13 @@ struct TravelrShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Trip Ideas",
             systemImageName: "map")
+        AppShortcut(
+            intent: OpenTravelrIntent(screen: .plan),
+            phrases: [
+                "Show my trip plan in \(.applicationName)",
+                "What's next in \(.applicationName)",
+            ],
+            shortTitle: "Trip Plan",
+            systemImageName: "calendar")
     }
 }

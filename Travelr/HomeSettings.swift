@@ -23,6 +23,25 @@ enum HomeSettings {
     }
 }
 
+/// Who usually travels — used to rank picks and check kid ages.
+nonisolated enum HouseholdSettings {
+    /// Default "who's going" in the Finder.
+    static let partyKey = "defaultParty"
+    /// Youngest child's birth date as a time interval since 1970; 0 = not
+    /// set. Picks with a minimum kid age are held back until the youngest
+    /// is old enough on the trip date.
+    static let youngestBirthKey = "youngestChildBirth"
+
+    static func youngestBirth(from stored: Double) -> Date? {
+        stored == 0 ? nil : Date(timeIntervalSince1970: stored)
+    }
+
+    /// Whole years old on `date`.
+    static func age(born: Date, on date: Date) -> Int {
+        Calendar.current.dateComponents([.year], from: born, to: date).year ?? 0
+    }
+}
+
 /// Address → coordinate through Apple Maps. Geocoding is rate-limited per
 /// app, so callers ask once per place and keep the answer.
 enum PlaceLookup {

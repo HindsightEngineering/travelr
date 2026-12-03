@@ -10,12 +10,14 @@ nonisolated enum TravelrScreen: String, AppEnum {
     case addIdea
     case trips
     case finder
+    case plan
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Travelr Screen"
     static let caseDisplayRepresentations: [TravelrScreen: DisplayRepresentation] = [
         .addIdea: DisplayRepresentation(title: "Add Trip Idea", image: .init(systemName: "plus.circle")),
         .trips: DisplayRepresentation(title: "Trip Ideas", image: .init(systemName: "map")),
         .finder: DisplayRepresentation(title: "Trip Finder", image: .init(systemName: "magnifyingglass")),
+        .plan: DisplayRepresentation(title: "Trip Plan", image: .init(systemName: "calendar")),
     ]
 }
 
@@ -23,7 +25,7 @@ nonisolated enum TravelrScreen: String, AppEnum {
 /// control, the Shortcuts actions, and Siri phrases.
 struct OpenTravelrIntent: OpenIntent {
     static let title: LocalizedStringResource = "Open Travelr"
-    static let description = IntentDescription("Opens Travelr to add a trip idea, browse your trips, or find a trip.")
+    static let description = IntentDescription("Opens Travelr to add a trip idea, browse your trips, find a trip, or see your trip plan.")
 
     @Parameter(title: "Screen", default: .addIdea)
     var target: TravelrScreen

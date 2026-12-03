@@ -16,24 +16,49 @@ nonisolated enum ClaudeTripPlanner {
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     private static let model = "claude-opus-5-5"
-    private static let toolName = "save_trip_plan"
+    static let toolName = "save_trip_plan"
 
     static func plan(prompt: String, apiKey: String) async throws -> TripPlan {
+        let (input, sources) = try await run(prompt: prompt, system: systemPrompt,
+                                             tool: planTool, toolName: toolName, apiKey: apiKey)
+        var plan = try decodePlan(input)
+        if plan.sources.isEmpty { plan.sources = Array(sources.prefix(8)) }
+        return plan
+    }
+
+    /// Several destinations for a described trip, best match first.
+    static func options(prompt: String, apiKey: String) async throws -> [TripPlan] {
+        let (input, sources) = try await run(prompt: prompt, system: optionsSystemPrompt,
+                                             tool: optionsTool, toolName: optionsToolName,
+                                             apiKey: apiKey, maxSearches: 8)
+        var plans = TripPlanner.dedupe(try decodeOptions(input))
+        guard !plans.isEmpty else { throw PlannerError.noPlan }
+        // If Claude didn't attribute pages to an option, it at least gets
+        // the pages read for this request.
+        for index in plans.indices where plans[index].sources.isEmpty {
+            plans[index].sources = Array(sources.prefix(4))
+        }
+        return plans
+    }
+
+    /// One Messages API conversation that ends when Claude calls `toolName`.
+    private static func run(prompt: String, system: String, tool: [String: Any],
+                            toolName: String, apiKey: String,
+                            maxSearches: Int = 5) async throws -> (Data, [String]) {
         var messages: [[String: Any]] = [["role": "user", "content": prompt]]
         var sources: [String] = []
         var nudged = false
 
         // A few rounds at most: web search can pause a long turn
         // ("pause_turn"), and Claude may need one reminder to save.
-        for _ in 0..<4 {
-            let data = try await send(messages: messages, apiKey: apiKey)
-            let response = try parse(data)
+        for _ in 0..<5 {
+            let body = requestBody(system: system, tool: tool, maxSearches: maxSearches)
+            let data = try await send(body: body, messages: messages, apiKey: apiKey)
+            let response = try parse(data, toolName: toolName)
             sources += response.sources.filter { !sources.contains($0) }
 
             if let input = response.planInput {
-                var plan = try decodePlan(input)
-                plan.sources = Array(sources.prefix(8))
-                return plan
+                return (input, sources)
             }
 
             switch response.stopReason {
@@ -47,13 +72,15 @@ nonisolated enum ClaudeTripPlanner {
                 nudged = true
                 messages.append(["role": "assistant", "content": response.content])
                 messages.append(["role": "user",
-                                 "content": "Please call \(toolName) now with your best plan."])
+                                 "content": "Please call \(toolName) now with your best answer."])
             }
         }
         throw PlannerError.noPlan
     }
 
     // MARK: - Request
+
+    private static let optionsToolName = "save_trip_options"
 
     private static let systemPrompt = """
         You plan trips for a traveler who jots down short notes. Turn the \
@@ -72,55 +99,111 @@ nonisolated enum ClaudeTripPlanner {
         bring). Leave latitude and longitude null if you aren't confident.
         """
 
-    private static var requestBody: [String: Any] {
+    private static let optionsSystemPrompt = """
+        You suggest trips for a traveler who describes what they want in a \
+        few words ("drive to play in the snow with toddlers", "fly to a \
+        warm beach with good car-free transit"). Give the number of \
+        destinations asked for, each matching the whole description, and \
+        make them genuinely different — vary the region or style so the \
+        traveler has a real choice. If the description names a specific \
+        place, make it the first option and add close alternatives.
+
+        Use web search to check the facts that decide timing and \
+        logistics: best months, permits or lotteries and when they open, \
+        event dates, seasonal closures, booking lead times. Keep it to \
+        about one search per destination.
+
+        When you have what you need, call \(optionsToolName) exactly once, \
+        best match first. fit_reason is one sentence on why that \
+        destination matches the description. source_urls are the pages you \
+        relied on for that destination. Leave latitude and longitude null \
+        if you aren't confident, and leave text fields empty rather than \
+        guess.
+        """
+
+    /// One destination. Shared by the single-plan and options tools.
+    private static var tripSchema: [String: Any] {
         let months = Array(1...12)
-        let schema: [String: Any] = [
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "region", "summary", "trip_types", "best_months", "ok_months",
-                         "kid_friendly", "permit_required", "budget_tier", "why_now",
-                         "latitude", "longitude", "tips"],
-            "properties": [
-                "name": ["type": "string", "description": "Destination name, e.g. \"Lost Coast Trail\"."],
-                "region": ["type": "string", "description": "State or province and country, e.g. \"Northern California\"."],
-                "summary": ["type": "string", "description": "One or two sentences describing the trip."],
-                "trip_types": ["type": "array",
-                               "items": ["type": "string", "enum": TripType.allCases.map(\.rawValue)]],
-                "best_months": ["type": "array", "description": "Months with the best conditions, 1 = January.",
-                                "items": ["type": "integer", "enum": months]],
-                "ok_months": ["type": "array", "description": "Workable but not ideal months. Don't repeat best_months.",
-                              "items": ["type": "integer", "enum": months]],
-                "kid_friendly": ["type": "boolean"],
-                "permit_required": ["type": "boolean", "description": "A permit, reservation lottery, or ticket is required."],
-                "budget_tier": ["type": "integer", "enum": [1, 2, 3], "description": "1 cheap, 2 moderate, 3 expensive."],
-                "why_now": ["type": "string", "description": "Why the best months are the time to go."],
-                "latitude": ["anyOf": [["type": "number"], ["type": "null"]]],
-                "longitude": ["anyOf": [["type": "number"], ["type": "null"]]],
-                "tips": ["type": "array", "items": ["type": "string"],
-                         "description": "Up to four short planning tips."],
-            ],
+        let fields: [String: Any] = [
+            "name": ["type": "string", "description": "Destination name, e.g. \"Lost Coast Trail\"."],
+            "region": ["type": "string", "description": "State or province and country, e.g. \"Northern California\"."],
+            "summary": ["type": "string", "description": "One or two sentences describing the trip."],
+            "fit_reason": ["type": "string", "description": "Why this matches what the traveler described. Empty for a single plan."],
+            "trip_types": ["type": "array",
+                           "items": ["type": "string", "enum": TripType.allCases.map(\.rawValue)]],
+            "best_months": ["type": "array", "description": "Months with the best conditions, 1 = January.",
+                            "items": ["type": "integer", "enum": months]],
+            "ok_months": ["type": "array", "description": "Workable but not ideal months. Don't repeat best_months.",
+                          "items": ["type": "integer", "enum": months]],
+            "kid_friendly": ["type": "boolean"],
+            "permit_required": ["type": "boolean", "description": "A permit, reservation lottery, or ticket is required."],
+            "budget_tier": ["type": "integer", "enum": [1, 2, 3], "description": "1 cheap, 2 moderate, 3 expensive."],
+            "why_now": ["type": "string", "description": "Why the best months are the time to go."],
+            "travel_mode": ["type": "string", "enum": ["drive", "nonstop", "connecting"],
+                            "description": "How to get there from the traveler's home."],
+            "travel_hours": ["type": "number", "description": "Rough one-way travel time from home, in hours."],
+            "min_days": ["type": "integer", "description": "Shortest sensible trip, in days."],
+            "max_days": ["type": "integer", "description": "Longest sensible trip, in days."],
+            "book_ahead_days": ["type": "integer",
+                                "description": "Days before the trip the key booking (lodging, permit, flights) should be made; 0 if none."],
+            "anchor_booking": ["type": "string", "description": "What to book first, e.g. \"Campsite on recreation.gov\"."],
+            "international": ["type": "boolean", "description": "Needs a passport from the traveler's home country."],
+            "heads_up": ["type": "string", "description": "A safety or timing caveat worth knowing. Empty if none."],
+            "latitude": ["anyOf": [["type": "number"], ["type": "null"]]],
+            "longitude": ["anyOf": [["type": "number"], ["type": "null"]]],
+            "tips": ["type": "array", "items": ["type": "string"],
+                     "description": "Up to four short planning tips."],
+            "source_urls": ["type": "array", "items": ["type": "string"],
+                            "description": "Web pages relied on for this destination."],
         ]
         return [
+            "type": "object",
+            "additionalProperties": false,
+            "required": fields.keys.sorted(),
+            "properties": fields,
+        ]
+    }
+
+    private static var planTool: [String: Any] {
+        ["name": toolName,
+         "description": "Save the finished trip plan. Call exactly once, after any research.",
+         "strict": true,
+         "input_schema": tripSchema]
+    }
+
+    private static var optionsTool: [String: Any] {
+        ["name": optionsToolName,
+         "description": "Save the trip options, best match first. Call exactly once, after any research.",
+         "strict": true,
+         "input_schema": [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["options"],
+            "properties": ["options": ["type": "array", "items": tripSchema]],
+         ] as [String: Any]]
+    }
+
+    private static func requestBody(system: String, tool: [String: Any],
+                                    maxSearches: Int) -> [String: Any] {
+        [
             "model": model,
             "max_tokens": 16000,
-            "system": systemPrompt,
+            "system": system,
             "output_config": ["effort": "medium"],
             // If Claude declines on safety grounds, the API retries on
             // Anthropic's recommended fallback model instead.
             "fallbacks": "default",
             "tools": [
-                ["type": "web_search_20260209", "name": "web_search", "max_uses": 5],
-                ["name": toolName,
-                 "description": "Save the finished trip plan. Call exactly once, after any research.",
-                 "strict": true,
-                 "input_schema": schema],
+                ["type": "web_search_20260209", "name": "web_search", "max_uses": maxSearches],
+                tool,
             ],
             "tool_choice": ["type": "auto"],
         ]
     }
 
-    private static func send(messages: [[String: Any]], apiKey: String) async throws -> Data {
-        var body = requestBody
+    private static func send(body: [String: Any], messages: [[String: Any]],
+                             apiKey: String) async throws -> Data {
+        var body = body
         body["messages"] = messages
 
         var request = URLRequest(url: endpoint)
@@ -153,12 +236,12 @@ nonisolated enum ClaudeTripPlanner {
         var stopReason: String
         /// Raw content blocks, echoed back unchanged when continuing a turn.
         var content: [Any]
-        /// The save_trip_plan tool input, re-encoded as JSON.
+        /// The save tool's input, re-encoded as JSON.
         var planInput: Data?
         var sources: [String]
     }
 
-    static func parse(_ data: Data) throws -> ParsedResponse {
+    static func parse(_ data: Data, toolName: String = Self.toolName) throws -> ParsedResponse {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = json["content"] as? [Any] else {
             throw PlannerError.service("Claude's response couldn't be read.")
@@ -200,18 +283,46 @@ nonisolated enum ClaudeTripPlanner {
         var latitude: Double?
         var longitude: Double?
         var tips: [String]
+        // Newer fields — optional so older saved responses still decode.
+        var fitReason: String?
+        var travelMode: String?
+        var travelHours: Double?
+        var minDays: Int?
+        var maxDays: Int?
+        var bookAheadDays: Int?
+        var anchorBooking: String?
+        var international: Bool?
+        var headsUp: String?
+        var sourceUrls: [String]?
+    }
+
+    private struct OptionsInput: Decodable {
+        var options: [PlanInput]
+    }
+
+    private static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
     }
 
     static func decodePlan(_ data: Data) throws -> TripPlan {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let input = try decoder.decode(PlanInput.self, from: data)
+        plan(from: try decoder.decode(PlanInput.self, from: data))
+    }
 
+    static func decodeOptions(_ data: Data) throws -> [TripPlan] {
+        try decoder.decode(OptionsInput.self, from: data).options.map(plan(from:))
+    }
+
+    private static func plan(from input: PlanInput) -> TripPlan {
         var coordinate: Coordinate?
         if let lat = input.latitude, let lon = input.longitude,
            (-90...90).contains(lat), (-180...180).contains(lon) {
             coordinate = Coordinate(latitude: lat, longitude: lon)
         }
+        let minDays = max(0, input.minDays ?? 0)
+        let maxDays = max(minDays, input.maxDays ?? 0)
+        let mode = TravelMode(rawValue: input.travelMode ?? "") ?? .unknown
         let destination = Destination(
             id: UUID().uuidString,
             name: input.name,
@@ -221,11 +332,23 @@ nonisolated enum ClaudeTripPlanner {
             monthFit: Destination.monthFit(prime: input.bestMonths, shoulder: input.okMonths),
             kidFriendly: input.kidFriendly,
             permitRequired: input.permitRequired,
-            driveableHint: false,
+            driveableHint: mode == .drive,
             budgetTier: min(max(input.budgetTier, 1), 3),
             whyNow: input.whyNow,
-            coordinate: coordinate)
+            coordinate: coordinate,
+            travelMode: mode,
+            travelHours: max(0, input.travelHours ?? 0),
+            minDays: minDays,
+            maxDays: maxDays,
+            bookAheadDays: max(0, input.bookAheadDays ?? 0),
+            anchorBooking: input.anchorBooking ?? "",
+            headsUp: input.headsUp ?? "",
+            international: input.international ?? false)
+        let sources = (input.sourceUrls ?? []).filter {
+            $0.hasPrefix("https://") || $0.hasPrefix("http://")
+        }
         return TripPlan(destination: destination, tips: Array(input.tips.prefix(4)),
-                        sources: [], notice: nil)
+                        sources: Array(sources.prefix(6)), notice: nil,
+                        fitReason: input.fitReason ?? "")
     }
 }

@@ -23,6 +23,23 @@ final class TripIdea {
     var latitude: Double? = nil
     var longitude: Double? = nil
 
+    // Selection and planning details — see Destination for meanings.
+    var travelLabel: String = ""
+    var travelModeRaw: String = ""
+    var travelHours: Double = 0
+    var minDays: Int = 0
+    var maxDays: Int = 0
+    var bookAheadDays: Int = 0
+    var anchorBooking: String = ""
+    var minKidAge: Int = 0
+    var partiesRaw: [String] = []
+    var familyCost: [Int] = []
+    var adultsCost: [Int] = []
+    var comfortRaw: String = ""
+    var headsUp: String = ""
+    var international: Bool = false
+    var link: String = ""
+
     /// The person's own notes — what the trip planner builds from.
     var notes: String = ""
     /// Practical tips from the trip planner.
@@ -59,6 +76,21 @@ final class TripIdea {
         budgetTier = destination.budgetTier
         whyNow = destination.whyNow
         coordinate = destination.coordinate
+        travelLabel = destination.travelLabel
+        travelModeRaw = destination.travelMode.rawValue
+        travelHours = destination.travelHours
+        minDays = destination.minDays
+        maxDays = destination.maxDays
+        bookAheadDays = destination.bookAheadDays
+        anchorBooking = destination.anchorBooking
+        minKidAge = destination.minKidAge
+        partiesRaw = destination.parties.map(\.rawValue).sorted()
+        familyCost = destination.familyCost
+        adultsCost = destination.adultsCost
+        comfortRaw = destination.comfort.rawValue
+        headsUp = destination.headsUp
+        international = destination.international
+        link = destination.link
         dedupKey = Self.dedupKey(name: name, region: region)
     }
 
@@ -92,7 +124,22 @@ final class TripIdea {
                     driveableHint: driveableHint,
                     budgetTier: budgetTier,
                     whyNow: whyNow,
-                    coordinate: coordinate)
+                    coordinate: coordinate,
+                    travelLabel: travelLabel,
+                    travelMode: TravelMode(rawValue: travelModeRaw) ?? .unknown,
+                    travelHours: travelHours,
+                    minDays: minDays,
+                    maxDays: maxDays,
+                    bookAheadDays: bookAheadDays,
+                    anchorBooking: anchorBooking,
+                    minKidAge: minKidAge,
+                    parties: Set(partiesRaw.compactMap(TravelParty.init(rawValue:))),
+                    familyCost: familyCost,
+                    adultsCost: adultsCost,
+                    comfort: ComfortRating(rawValue: comfortRaw) ?? .unknown,
+                    headsUp: headsUp,
+                    international: international,
+                    link: link)
     }
 
     nonisolated static func dedupKey(name: String, region: String) -> String {

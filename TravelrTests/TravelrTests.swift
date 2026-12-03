@@ -301,3 +301,267 @@ struct AppRouterTests {
         #expect(router.selectedTab == .trips)   // other schemes ignored
     }
 }
+
+// MARK: - We Should Go selection features
+
+private func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+    Calendar.current.date(from: DateComponents(year: y, month: m, day: d))!
+}
+
+struct CuratedSelectionTests {
+
+    private func pick(_ name: String,
+                      mode: TravelMode = .drive,
+                      days: ClosedRange<Int> = 2...4,
+                      bookAhead: Int = 0,
+                      minKidAge: Int = 0,
+                      parties: Set<TravelParty> = [],
+                      familyCost: [Int] = [],
+                      comfort: ComfortRating = .unknown) -> Destination {
+        var d = destination(name, prime: [6], driveableHint: mode == .drive)
+        d.travelMode = mode
+        d.minDays = days.lowerBound
+        d.maxDays = days.upperBound
+        d.bookAheadDays = bookAhead
+        d.minKidAge = minKidAge
+        d.parties = parties
+        d.familyCost = familyCost
+        d.comfort = comfort
+        return d
+    }
+
+    private let today = day(2026, 12, 3)
+
+    @Test func emptyTripTypesMeansAny() {
+        let pool = [destination("Snow", types: [.snow], prime: [6])]
+        let results = RecommendationEngine.recommend(
+            for: TripQuery(months: [6], tripTypes: []), from: pool, today: today)
+        #expect(results.count == 1)
+    }
+
+    @Test func partyMustBeSuited() {
+        let pool = [pick("Adults", parties: [.couple, .solo]), pick("Anyone")]
+        var query = TripQuery(months: [6], tripTypes: [])
+        query.party = .family
+        let names = RecommendationEngine.recommend(for: query, from: pool, today: today)
+            .map(\.destination.name)
+        #expect(names == ["Anyone"])
+    }
+
+    @Test func lengthFitScoresAndExplains() {
+        let pool = [pick("Weekend", days: 2...4), pick("Long", days: 9...14)]
+        var query = TripQuery(months: [6], tripTypes: [])
+        query.length = .longWeekend
+        let results = RecommendationEngine.recommend(for: query, from: pool, today: today)
+        #expect(results.map(\.destination.name) == ["Weekend", "Long"])
+        #expect(results[0].score == 115)
+        #expect(results[0].reasons.contains("Fits a long weekend"))
+        #expect(results[1].score == 75)
+    }
+
+    @Test func travelLimitFiltersByMode() {
+        let pool = [pick("Drive"), pick("Nonstop", mode: .nonstop), pick("Connect", mode: .connecting)]
+        var query = TripQuery(months: [6], tripTypes: [])
+        query.travelLimit = .driveOnly
+        #expect(RecommendationEngine.recommend(for: query, from: pool, today: today)
+            .map(\.destination.name) == ["Drive"])
+        query.travelLimit = .driveOrNonstop
+        #expect(Set(RecommendationEngine.recommend(for: query, from: pool, today: today)
+            .map(\.destination.name)) == ["Drive", "Nonstop"])
+    }
+
+    @Test func budgetUsesLowEndOfCost() {
+        let pool = [pick("Cheap", familyCost: [800, 1500]), pick("Pricey", familyCost: [6000, 9000]),
+                    pick("Unknown")]
+        var query = TripQuery(months: [6], tripTypes: [])
+        query.maxBudgetDollars = 5000
+        #expect(Set(RecommendationEngine.recommend(for: query, from: pool, today: today)
+            .map(\.destination.name)) == ["Cheap", "Unknown"])
+    }
+
+    @Test func youngKidsHoldBackTripsThatNeedOlderKids() {
+        let pool = [pick("Rugged", minKidAge: 7), pick("Easy")]
+        var query = TripQuery(months: [6], tripTypes: [])
+        query.party = .family
+        query.youngestChildBirth = day(2025, 1, 1)
+        let ranked = RecommendationEngine.rank(for: query, from: pool, today: today)
+        #expect(ranked.matches.map(\.destination.name) == ["Easy"])
+        #expect(ranked.matches[0].reasons.contains("Toddler-friendly"))
+        #expect(ranked.laterWhenKidsOlder.map(\.neededAge) == [7])
+    }
+
+    @Test func bookByAndLateFlag() {
+        let pool = [pick("Soon", bookAhead: 365), pick("Plenty", bookAhead: 30)]
+        let results = RecommendationEngine.recommend(
+            for: TripQuery(months: [6], tripTypes: []), from: pool, today: today)
+        let soon = results.first { $0.destination.name == "Soon" }
+        let plenty = results.first { $0.destination.name == "Plenty" }
+        #expect(soon?.isBookingLate == true)
+        #expect(plenty?.isBookingLate == false)
+        #expect(plenty?.suggestedStart == day(2027, 6, 5))   // first Saturday of June 2027
+        #expect(plenty?.bookBy == day(2027, 5, 6))
+    }
+
+    @Test func anyTimeUsesNextPeakMonth() {
+        let pool = [destination("Winter", prime: [1, 2]), destination("Summer", prime: [7])]
+        let results = RecommendationEngine.recommend(
+            for: TripQuery(months: [], tripTypes: []), from: pool, today: today)
+        #expect(results.first { $0.destination.name == "Winter" }?.bestMonth == 1)
+        #expect(results.first { $0.destination.name == "Summer" }?.bestMonth == 7)
+    }
+
+    @Test func firstSaturdayRollsToNextYear() {
+        #expect(RecommendationEngine.firstSaturday(ofMonth: 12, onOrAfter: day(2026, 12, 3)) == day(2026, 12, 5))
+        #expect(RecommendationEngine.firstSaturday(ofMonth: 11, onOrAfter: day(2026, 12, 3)) == day(2027, 11, 6))
+    }
+
+    @Test func comfortFilter() {
+        let pool = [pick("C", comfort: .celebrated), pick("W", comfort: .welcome), pick("N", comfort: .notTypical)]
+        var query = TripQuery(months: [6], tripTypes: [])
+        query.comfort = .welcomeOrBetter
+        let results = RecommendationEngine.recommend(for: query, from: pool, today: today)
+        #expect(results.map(\.destination.name) == ["C", "W"])   // celebrated gets +4
+    }
+
+    @Test func curatedPicksAreUsable() {
+        let picks = CuratedPicks.destinations
+        #expect(picks.count == 55)
+        #expect(Set(picks.map(\.id)).count == picks.count)
+        #expect(picks.allSatisfy { !$0.tripTypes.isEmpty && !$0.monthFit.isEmpty && $0.travelMode != .unknown })
+    }
+
+    @Test func soloCostIsSixtyPercentOfCouple() {
+        var d = destination("X")
+        d.adultsCost = [1000, 2000]
+        #expect(d.cost(for: .solo) == 600...1200)
+        #expect(d.cost(for: .family) == nil)
+    }
+}
+
+// MARK: - Trip options (Claude)
+
+struct TripOptionsDecodingTests {
+
+    @Test func decodesSeveralOptionsWithSources() throws {
+        let input = """
+        {"options": [
+          {"name": "Big Bear Lake", "region": "Southern California", "summary": "Snow play.",
+           "fit_reason": "Closest reliable snow.", "trip_types": ["Snow"], "best_months": [1, 2],
+           "ok_months": [12, 3], "kid_friendly": true, "permit_required": false, "budget_tier": 2,
+           "why_now": "Deepest snow.", "travel_mode": "drive", "travel_hours": 2.5,
+           "min_days": 2, "max_days": 4, "book_ahead_days": 45, "anchor_booking": "Cabin",
+           "international": false, "heads_up": "Carry chains.", "latitude": null, "longitude": null,
+           "tips": ["Go midweek"], "source_urls": ["https://example.com/bigbear", "not a url"]},
+          {"name": "Mammoth Lakes", "region": "California", "summary": "", "fit_reason": "",
+           "trip_types": ["Snow"], "best_months": [2], "ok_months": [], "kid_friendly": true,
+           "permit_required": false, "budget_tier": 3, "why_now": "", "travel_mode": "drive",
+           "travel_hours": 6, "min_days": 3, "max_days": 5, "book_ahead_days": 60,
+           "anchor_booking": "", "international": false, "heads_up": "", "latitude": 37.6,
+           "longitude": -118.97, "tips": [], "source_urls": []}
+        ]}
+        """
+        let plans = try ClaudeTripPlanner.decodeOptions(Data(input.utf8))
+        #expect(plans.count == 2)
+        #expect(plans[0].fitReason == "Closest reliable snow.")
+        #expect(plans[0].destination.travelMode == .drive)
+        #expect(plans[0].destination.driveableHint)
+        #expect(plans[0].destination.bookAheadDays == 45)
+        #expect(plans[0].sources == ["https://example.com/bigbear"])
+        #expect(plans[1].destination.coordinate != nil)
+    }
+
+    @Test func parseFindsTheOptionsTool() throws {
+        let response = """
+        {"stop_reason": "tool_use", "content": [
+          {"type": "tool_use", "id": "t1", "name": "save_trip_options", "input": {"options": []}}
+        ]}
+        """
+        #expect(try ClaudeTripPlanner.parse(Data(response.utf8), toolName: "save_trip_options").planInput != nil)
+        #expect(try ClaudeTripPlanner.parse(Data(response.utf8)).planInput == nil)
+    }
+
+    @Test func dedupeDropsRepeatsAndBlanks() {
+        func plan(_ name: String, _ region: String) -> TripPlan {
+            var d = destination(name)
+            d.region = region
+            return TripPlan(destination: d, tips: [], sources: [], notice: nil)
+        }
+        let kept = TripPlanner.dedupe([plan("Big Bear", "CA"), plan("big bear", "ca"), plan("", ""),
+                                       plan("Mammoth", "CA")])
+        #expect(kept.map(\.destination.name) == ["Big Bear", "Mammoth"])
+    }
+
+    @Test func optionsPromptListsSavedTrips() {
+        let prompt = TripPlanner.optionsPrompt(notes: " snow ", count: 3,
+                                               savedNames: ["Big Bear", " "], homeName: "Vista, CA")
+        #expect(prompt.contains("Suggest 3 different destinations"))
+        #expect(prompt.contains("- Big Bear"))
+        #expect(prompt.contains("lives in Vista, CA"))
+    }
+}
+
+// MARK: - Plan
+
+@MainActor
+struct PlannedTripTests {
+
+    @Test func checklistFollowsDatesPartyAndDestination() {
+        let trip = PlannedTrip()
+        #expect(trip.checklist(today: day(2026, 12, 3)).map(\.key) == ["dates"])
+
+        trip.startDate = day(2027, 6, 5)
+        trip.nights = 4
+        trip.bookAheadDays = 90
+        trip.international = true
+        trip.party = .couple
+        trip.setChecklist("block", done: true)
+        let items = trip.checklist(today: day(2026, 12, 3))
+        #expect(items.map(\.key) == ["block", "anchor", "passports", "childcare", "t30", "t7"])
+        #expect(items.first?.done == true)
+        #expect(items.first { $0.key == "anchor" }?.due == day(2027, 3, 7))
+        #expect(trip.endDate == day(2027, 6, 9))
+    }
+
+    @Test func nextActionsSkipDoneAndInactiveTrips() {
+        let active = PlannedTrip()
+        active.name = "Palm Springs"
+        active.startDate = day(2027, 1, 9)
+        active.setChecklist("block", done: true)
+        let finished = PlannedTrip()
+        finished.startDate = day(2027, 1, 2)
+        finished.status = .completed
+
+        let next = PlanAgenda.nextActions(for: [active, finished], today: day(2026, 12, 3), limit: 10)
+        #expect(next.allSatisfy { $0.tripName == "Palm Springs" })
+        #expect(!next.contains { $0.item.key == "block" })
+        #expect(next.map(\.item.due) == next.map(\.item.due).sorted())
+    }
+
+    @Test func makeFromDestinationCarriesPlanningDetails() {
+        var d = destination("Joshua Tree")
+        d.bookAheadDays = 0
+        d.anchorBooking = ""
+        d.headsUp = "Hot in summer."
+        let undated = PlannedTrip.make(from: d, start: nil, nights: 3, party: .family, status: .booked)
+        #expect(undated.status == .idea)
+        #expect(undated.bookAheadDays == 60)   // default reminder when nothing is known
+        #expect(undated.notes.contains("Heads up: Hot in summer."))
+    }
+
+    @Test func icsUsesExclusiveEndDate() {
+        let trip = PlannedTrip()
+        trip.name = "Big Bear, Snow"
+        trip.startDate = day(2027, 1, 9)
+        trip.nights = 2
+        let ics = PlanExport.ics(for: [trip])
+        #expect(ics.contains("DTSTART;VALUE=DATE:20270109"))
+        #expect(ics.contains("DTEND;VALUE=DATE:20270112"))
+        #expect(ics.contains("SUMMARY:Big Bear\\, Snow"))
+    }
+
+    @Test func packingTemplatesScalePerDayItems() {
+        let items = PackingTemplates.items(named: "Snow & Mountain", days: 4)
+        #expect(items.contains("Base layers & wool socks × 4 days"))
+        #expect(items.contains("Tire chains + gloves"))
+    }
+}
