@@ -13,6 +13,18 @@
 			</array>
 		</dict>
 	</array>
+	<key>CKSharingSupported</key>
+	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Travelr shows your own calendar events next to a trip's plan so you can spot conflicts. They stay on this device and are never added to the trip.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID keeps Known Traveler, passport and loyalty numbers hidden until you reveal or copy them.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The microphone lets you describe a trip out loud instead of typing it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Speech recognition turns what you say about a trip into text, on this device when possible.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

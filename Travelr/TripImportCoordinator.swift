@@ -84,9 +84,11 @@ final class TripImportCoordinator {
             // "driveable" answer is used instead of distance from home.
             destination.coordinate = await PlaceLookup.coordinate(for: destination)
         }
-        context.insert(TripIdea(destination: destination,
-                                sourceFile: sourceFile,
-                                needsReview: idea.needsReview))
+        let saved = TripIdea(destination: destination,
+                             sourceFile: sourceFile,
+                             needsReview: idea.needsReview)
+        if !idea.importNote.isEmpty { saved.notes = idea.importNote }
+        context.insert(saved)
     }
 }
 

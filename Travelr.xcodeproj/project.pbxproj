@@ -8,6 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		C3DD53C4300EE8E9003525DB /* CoreXLSX in Frameworks */ = {isa = PBXBuildFile; productRef = C3DD53C3300EE8E9003525DB /* CoreXLSX */; };
+		8926C692E841BA696B33F355 /* WeShouldGoDomain in Frameworks */ = {isa = PBXBuildFile; productRef = 380BAEF32BE110012C0E5213 /* WeShouldGoDomain */; };
+		313BF4160E6BC4005FFA1F10 /* WeShouldGoReference in Frameworks */ = {isa = PBXBuildFile; productRef = 96AC9934AD99A97125528490 /* WeShouldGoReference */; };
+		1A7ABDED2AB424104523634B /* WeShouldGoSync in Frameworks */ = {isa = PBXBuildFile; productRef = 4D49D0E2583B33C7E63B03D5 /* WeShouldGoSync */; };
+		A8F8BD87BCD83AD6CB13FB5C /* WeShouldGoAI in Frameworks */ = {isa = PBXBuildFile; productRef = 840A058956951680CA06E885 /* WeShouldGoAI */; };
+		0C019FEE56001E8E9F372DD5 /* WeShouldGoMaps in Frameworks */ = {isa = PBXBuildFile; productRef = E2D1F9489CFD0B75820CB81D /* WeShouldGoMaps */; };
 		C3F94162309EE8F5003128F4 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C3F94161309EE8F5003128F4 /* WidgetKit.framework */; };
 		C3F94164309EE8F5003128F4 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C3F94163309EE8F5003128F4 /* SwiftUI.framework */; };
 		C3F9416F309EE8F7003128F4 /* TravelrWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C3F9415F309EE8F5003128F4 /* TravelrWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -120,6 +125,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				C3DD53C4300EE8E9003525DB /* CoreXLSX in Frameworks */,
+				8926C692E841BA696B33F355 /* WeShouldGoDomain in Frameworks */,
+				313BF4160E6BC4005FFA1F10 /* WeShouldGoReference in Frameworks */,
+				1A7ABDED2AB424104523634B /* WeShouldGoSync in Frameworks */,
+				A8F8BD87BCD83AD6CB13FB5C /* WeShouldGoAI in Frameworks */,
+				0C019FEE56001E8E9F372DD5 /* WeShouldGoMaps in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -204,6 +214,11 @@
 			name = Travelr;
 			packageProductDependencies = (
 				C3DD53C3300EE8E9003525DB /* CoreXLSX */,
+				380BAEF32BE110012C0E5213 /* WeShouldGoDomain */,
+				96AC9934AD99A97125528490 /* WeShouldGoReference */,
+				4D49D0E2583B33C7E63B03D5 /* WeShouldGoSync */,
+				840A058956951680CA06E885 /* WeShouldGoAI */,
+				E2D1F9489CFD0B75820CB81D /* WeShouldGoMaps */,
 			);
 			productName = Travelr;
 			productReference = C3DD5393300EE8E8003525DB /* Travelr.app */;
@@ -314,6 +329,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				C3DD53C2300EE8E9003525DB /* XCRemoteSwiftPackageReference "CoreXLSX" */,
+				A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C3DD5394300EE8E8003525DB /* Products */;
@@ -436,6 +452,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
+				CODE_SIGN_ENTITLEMENTS = Travelr/Travelr.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = "Radiance-Studio.Travelr";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -481,6 +498,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
+				CODE_SIGN_ENTITLEMENTS = Travelr/Travelr.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = "Radiance-Studio.Travelr";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -741,6 +759,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				CODE_SIGN_ENTITLEMENTS = TravelrWidget/TravelrWidget.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = "Radiance-Studio.Travelr.TravelrWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -779,6 +798,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				CODE_SIGN_ENTITLEMENTS = TravelrWidget/TravelrWidget.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = "Radiance-Studio.Travelr.TravelrWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -847,6 +867,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/WeShouldGoKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		C3DD53C2300EE8E9003525DB /* XCRemoteSwiftPackageReference "CoreXLSX" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -863,6 +890,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C3DD53C2300EE8E9003525DB /* XCRemoteSwiftPackageReference "CoreXLSX" */;
 			productName = CoreXLSX;
+		};
+		380BAEF32BE110012C0E5213 /* WeShouldGoDomain */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */;
+			productName = WeShouldGoDomain;
+		};
+		96AC9934AD99A97125528490 /* WeShouldGoReference */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */;
+			productName = WeShouldGoReference;
+		};
+		4D49D0E2583B33C7E63B03D5 /* WeShouldGoSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */;
+			productName = WeShouldGoSync;
+		};
+		840A058956951680CA06E885 /* WeShouldGoAI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */;
+			productName = WeShouldGoAI;
+		};
+		E2D1F9489CFD0B75820CB81D /* WeShouldGoMaps */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A9ED4E8CC46766C91E5F0EF2 /* XCLocalSwiftPackageReference "Packages/WeShouldGoKit" */;
+			productName = WeShouldGoMaps;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -8,6 +8,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TripImportCoordinator.self) private var importer
     @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         @Bindable var router = router
@@ -15,12 +16,27 @@ struct ContentView: View {
             Tab("Find", systemImage: "magnifyingglass", value: AppTab.finder) {
                 TripFinderView()
             }
-            Tab("Trips", systemImage: "map", value: AppTab.trips) {
+            // The trip planner (from We Should Go) reads its own store.
+            Tab("Trips", systemImage: "suitcase", value: AppTab.trips) {
+                TripsTab()
+                    .modelContainer(app.container)
+            }
+            Tab("Ideas", systemImage: "map", value: AppTab.ideas) {
                 NavigationStack {
                     TripLibraryView()
                 }
             }
+            Tab("Family", systemImage: "person.2", value: AppTab.family) {
+                FamilyView()
+                    .modelContainer(app.container)
+            }
+            Tab(value: AppTab.search, role: .search) {
+                SearchView()
+                    .modelContainer(app.container)
+            }
         }
+        .tabViewStyle(.sidebarAdaptable)
+        .modifier(TripPlannerChrome())
         .sheet(isPresented: $router.showSettings) {
             SettingsView()
         }
@@ -31,6 +47,11 @@ struct ContentView: View {
         // just makes it wait.
         .tripImportUI(importer, isActive: !router.isPresentingSheet)
         .onOpenURL { router.handle($0) }
+        .onChange(of: router.pendingTripID) { _, id in
+            guard let id else { return }
+            app.selectedTripID = id
+            router.pendingTripID = nil
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 Task { await importer.checkFolder(context: context) }
@@ -41,37 +62,104 @@ struct ContentView: View {
 
 // MARK: - Trip Finder
 
+/// Which list the Finder ranks.
+enum FinderPool: String, CaseIterable, Identifiable {
+    case mine, curated
+    var id: String { rawValue }
+}
+
 struct TripFinderView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var app
     @Query private var ideas: [TripIdea]
 
-    @AppStorage(HomeSettings.latitudeKey) private var homeLatitude = 0.0
-    @AppStorage(HomeSettings.longitudeKey) private var homeLongitude = 0.0
-    @AppStorage(HomeSettings.isSetKey) private var homeIsSet = false
     @AppStorage(HomeSettings.maxDriveMilesKey) private var maxDriveMiles = HomeSettings.defaultMaxDriveMiles
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
+    @AppStorage(PlannerEngine.storageKey) private var engineRaw = PlannerEngine.onDevice.rawValue
 
+    // Describe a trip
+    @State private var describeText = ""
+    @State private var optionsRequest: OptionsRequest?
+
+    // Filters
+    @State private var pool = FinderPool.mine
     @State private var selectedMonths: Set<Int> = []
     @State private var selectedTypes: Set<TripType> = []
-    @State private var kidsComing = false
+    @State private var party: TravelParty = .family
+    @State private var length = TripLength.any
+    @State private var travelLimit = TravelLimit.any
+    @State private var maxBudget = 0          // 0 = any
+    @State private var comfort = ComfortFilter.any
     @State private var preferDriveable = false
-    @State private var results: [ScoredDestination] = []
+    @State private var results: RankedResults?
     @State private var showResults = false
+    @State private var didLoadDefaults = false
 
     private let monthNames = Calendar.current.shortMonthSymbols
+    private let budgets = [0, 2_000, 5_000, 10_000, 20_000]
+    private var engine: PlannerEngine { PlannerEngine(rawValue: engineRaw) ?? .onDevice }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("When do you want to go?") {
+                describeSection
+
+                Section {
+                    Picker("Search In", selection: $pool) {
+                        Text(ideas.isEmpty ? "Sample Ideas" : "My Ideas (\(ideas.count))").tag(FinderPool.mine)
+                        Text("Curated Picks (\(CuratedPicks.destinations.count))").tag(FinderPool.curated)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    if pool == .curated {
+                        Text("Hand-researched trips with trip lengths, costs and booking lead times. Travel times are from North County San Diego.")
+                    } else if ideas.isEmpty {
+                        Text("Using sample trips. Add your own ideas, or choose a trip folder in Settings.")
+                    }
+                }
+
+                Section {
                     monthGrid
+                } header: {
+                    Text("When do you want to go?")
+                } footer: {
+                    Text(selectedMonths.isEmpty ? "No months picked means any time — each trip is placed in its next peak month." : "")
                 }
 
-                Section("What kind of trip?") {
+                Section("How long?") {
+                    Picker("Length", selection: $length) {
+                        ForEach(TripLength.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("Who's going?") {
+                    Picker("Who's going", selection: $party) {
+                        ForEach(TravelParty.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+
+                Section {
                     typeGrid
+                } header: {
+                    Text("Looking for (any of)")
                 }
 
-                Section("Preferences") {
-                    Toggle("Kids coming along", isOn: $kidsComing)
+                Section("More") {
+                    Picker("Travel", selection: $travelLimit) {
+                        ForEach(TravelLimit.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Budget Up To", selection: $maxBudget) {
+                        ForEach(budgets, id: \.self) { amount in
+                            Text(amount == 0 ? "Any" : amount.formatted(.currency(code: "USD").precision(.fractionLength(0))))
+                                .tag(amount)
+                        }
+                    }
+                    Picker("Comfort", selection: $comfort) {
+                        ForEach(ComfortFilter.allCases) { Text($0.title).tag($0) }
+                    }
                     Toggle("Prefer driveable", isOn: $preferDriveable)
                 }
 
@@ -83,19 +171,6 @@ struct TripFinderView: View {
                             .frame(maxWidth: .infinity)
                             .fontWeight(.semibold)
                     }
-                    .disabled(selectedMonths.isEmpty || selectedTypes.isEmpty)
-                } footer: {
-                    if ideas.isEmpty {
-                        Text("Using sample trips. Add your own ideas, or choose a trip folder in Settings.")
-                    }
-                }
-
-                Section {
-                    Button("Add Trip Idea", systemImage: "plus.circle.fill") {
-                        router.open(.addIdea)
-                    }
-                } footer: {
-                    Text("Jot down a few words — the trip planner fills in the rest.")
                 }
             }
             .navigationTitle("Trip Finder")
@@ -118,38 +193,86 @@ struct TripFinderView: View {
                 }
             }
             .navigationDestination(isPresented: $showResults) {
-                ResultsView(results: results)
+                if let results {
+                    ResultsView(results: results, party: party, pool: pool)
+                }
+            }
+            .navigationDestination(item: $optionsRequest) { request in
+                TripOptionsView(notes: request.notes)
+            }
+            .onAppear {
+                // The household default, once — not every time the tab shows.
+                guard !didLoadDefaults else { return }
+                didLoadDefaults = true
+                party = TravelParty(rawValue: defaultParty) ?? .family
             }
         }
     }
 
+    // MARK: Describe a trip
+
+    private var describeSection: some View {
+        Section {
+            TextField("e.g. Drive to play in the snow, 2–3 nights with toddlers",
+                      text: $describeText, axis: .vertical)
+                .lineLimit(1...4)
+                .submitLabel(.search)
+                .onSubmit(findOptions)
+            Button("Find Trip Options", systemImage: "sparkles", action: findOptions)
+                .disabled(describeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } header: {
+            Text("Describe a trip")
+        } footer: {
+            Text("Get several destinations that match, with \(engine.shortName). Pick the ones to save or plan.")
+        }
+    }
+
+    private func findOptions() {
+        let notes = describeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !notes.isEmpty else { return }
+        optionsRequest = OptionsRequest(notes: notes)
+    }
+
+    // MARK: Filters
+
     private var hasSelections: Bool {
-        !selectedMonths.isEmpty || !selectedTypes.isEmpty || kidsComing || preferDriveable
+        !selectedMonths.isEmpty || !selectedTypes.isEmpty || preferDriveable
+            || length != .any || travelLimit != .any || maxBudget != 0 || comfort != .any
     }
 
     private func resetFilters() {
         withAnimation {
             selectedMonths = []
             selectedTypes = []
-            kidsComing = false
             preferDriveable = false
+            length = .any
+            travelLimit = .any
+            maxBudget = 0
+            comfort = .any
+            party = TravelParty(rawValue: defaultParty) ?? .family
         }
     }
 
     /// Ranked once per tap, not on every redraw of the results screen.
     private func findTrips() {
-        let pool = ideas.isEmpty ? SeedData.destinations : ideas.map(\.destination)
-        let home = HomeSettings.homeBase(isSet: homeIsSet,
-                                         latitude: homeLatitude,
-                                         longitude: homeLongitude,
-                                         maxDriveMiles: maxDriveMiles)
-        results = RecommendationEngine.recommend(
-            for: TripQuery(months: selectedMonths,
-                           tripTypes: selectedTypes,
-                           kidsComingAlong: kidsComing,
-                           preferDriveable: preferDriveable),
-            from: pool,
-            home: home)
+        let candidates: [Destination]
+        switch pool {
+        case .mine: candidates = ideas.isEmpty ? SeedData.destinations : ideas.map(\.destination)
+        case .curated: candidates = CuratedPicks.destinations
+        }
+        // Home and kids' ages come from the trip planner (Settings → Home,
+        // and the Family tab).
+        let home = app.finderHome(maxDriveMiles: maxDriveMiles)
+        var query = TripQuery(months: selectedMonths,
+                              tripTypes: selectedTypes,
+                              preferDriveable: preferDriveable)
+        query.party = party
+        query.length = length
+        query.travelLimit = travelLimit
+        query.maxBudgetDollars = maxBudget == 0 ? nil : maxBudget
+        query.comfort = comfort
+        query.youngestChildBirth = app.youngestChildBirth
+        results = RecommendationEngine.rank(for: query, from: candidates, home: home)
         showResults = true
     }
 
@@ -205,78 +328,10 @@ struct TripFinderView: View {
     }
 }
 
-// MARK: - Results
-
-struct ResultsView: View {
-    let results: [ScoredDestination]
-
-    var body: some View {
-        Group {
-            if results.isEmpty {
-                ContentUnavailableView(
-                    "No matches",
-                    systemImage: "airplane.circle",
-                    description: Text("Try more months or trip types — everything in the list is out of season or filtered out.")
-                )
-            } else {
-                List(results) { item in
-                    DestinationCard(item: item)
-                }
-            }
-        }
-        .navigationTitle("Recommendations")
-    }
-}
-
-struct DestinationCard: View {
-    let item: ScoredDestination
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(item.destination.name)
-                    .font(.headline)
-                Spacer()
-                if (1...12).contains(item.bestMonth) {
-                    Text("Best in \(Calendar.current.shortMonthSymbols[item.bestMonth - 1])")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.15))
-                        .clipShape(Capsule())
-                }
-            }
-            if !item.destination.region.isEmpty {
-                Text(item.destination.region)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            if !item.destination.summary.isEmpty {
-                Text(item.destination.summary)
-                    .font(.body)
-            }
-            if !item.destination.whyNow.isEmpty {
-                Text("Why now: \(item.destination.whyNow)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .italic()
-            }
-
-            HStack(spacing: 12) {
-                if item.destination.permitRequired {
-                    Label("Permit", systemImage: "doc.badge.clock").font(.caption2)
-                }
-                if item.isDriveable {
-                    Label("Driveable", systemImage: "car").font(.caption2)
-                }
-                if item.destination.kidFriendly {
-                    Label("Kid-friendly", systemImage: "figure.and.child.holdinghands").font(.caption2)
-                }
-            }
-            .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
-    }
+/// Wraps the described trip so each search pushes a fresh options screen.
+struct OptionsRequest: Identifiable, Hashable {
+    let id = UUID()
+    let notes: String
 }
 
 #Preview {
@@ -284,4 +339,5 @@ struct DestinationCard: View {
         .environment(TripImportCoordinator())
         .environment(AppRouter.shared)
         .modelContainer(for: TripIdea.self, inMemory: true)
+        .environment(SampleData.previewApp)
 }

@@ -26,6 +26,14 @@ nonisolated enum TripImportError: LocalizedError {
 nonisolated struct ImportedIdea: Sendable {
     var destination: Destination
     var needsReview: Bool
+    /// Cells that didn't parse cleanly, keyed by column label ("Best Months"
+    /// → "spring (dates semi-secret)"); "(blank)" means the value is missing.
+    /// ImportResolver asks the on-device model to fill these in.
+    var unclear: [String: String] = [:]
+    /// The row's other columns that no field reads, as extra context.
+    var otherColumns: [String: String] = [:]
+    /// What the on-device model inferred, saved to the idea's notes.
+    var importNote: String = ""
 }
 
 /// Full import pipeline, adapted from Coriander's ImportManager:
@@ -68,7 +76,8 @@ nonisolated enum TripImportManager {
         var unlabeledText: [String] = []
         for rows in sheets {
             if let mapped = TripRowMapper.map(rows: rows) {
-                ideas += mapped
+                // Cells the mapper couldn't read go to the on-device model.
+                ideas += await ImportResolver.resolve(mapped)
             } else {
                 // No recognizable header row — hand the sheet to the model
                 // as plain text rather than dropping it.
@@ -77,7 +86,10 @@ nonisolated enum TripImportManager {
             }
         }
 
-        if !unlabeledText.isEmpty {
+        // Sheets without a header row are only worth reading when nothing
+        // else in the file was — in a workbook that has a proper list, they're
+        // notes, summaries or "how to use" tabs, not more trips.
+        if ideas.isEmpty && !unlabeledText.isEmpty {
             let text = unlabeledText.joined(separator: "\n\n")
             ideas += await analyzed(image: nil, text: text, fallbackName: fallbackName)
         }

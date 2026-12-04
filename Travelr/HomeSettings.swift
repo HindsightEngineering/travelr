@@ -1,8 +1,9 @@
 import Foundation
 import MapKit
 
-/// UserDefaults keys for the home location, bound with `@AppStorage` in the
-/// views so every screen updates the moment home changes.
+/// UserDefaults keys for the Finder's drive limit. Home itself now lives in
+/// the trip planner's household (Settings → Home); the old home keys are
+/// read once by `AppModel.migrateTravelrHomeIfNeeded()`.
 enum HomeSettings {
     static let nameKey = "homeName"
     static let latitudeKey = "homeLatitude"
@@ -20,6 +21,18 @@ enum HomeSettings {
         guard isSet else { return nil }
         return HomeBase(coordinate: Coordinate(latitude: latitude, longitude: longitude),
                         maxDriveMiles: maxDriveMiles)
+    }
+}
+
+/// Finder defaults. Kids' ages come from the trip planner's Family tab
+/// (`AppModel.youngestChildBirth`).
+nonisolated enum FinderSettings {
+    /// Default "who's going" in the Finder.
+    static let partyKey = "defaultParty"
+
+    /// Whole years old on `date`.
+    static func age(born: Date, on date: Date) -> Int {
+        Calendar.current.dateComponents([.year], from: born, to: date).year ?? 0
     }
 }
 

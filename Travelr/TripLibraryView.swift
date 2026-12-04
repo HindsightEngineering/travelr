@@ -13,6 +13,8 @@ struct TripLibraryView: View {
     @State private var monthFilter: Int?
     @State private var reviewOnly = false
     @State private var sortOrder = SortOrder.name
+    @State private var planTarget: PlanTarget?
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
 
     enum SortOrder: String, CaseIterable, Identifiable {
         case name = "Name", region = "Region", newest = "Recently Added"
@@ -65,7 +67,12 @@ struct TripLibraryView: View {
         }
         .searchable(text: $searchText, prompt: "Search trips")
         .overlay { emptyState(shownCount: shown.count) }
-        .navigationTitle("Trips")
+        .navigationTitle("Ideas")
+        .sheet(item: $planTarget) { target in
+            AddToPlanSheet(destination: target.destination,
+                           suggestedStart: RecommendationEngine.suggestedStart(for: target.destination),
+                           party: TravelParty(rawValue: defaultParty) ?? .family)
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add Trip Idea", systemImage: "plus") {
@@ -82,7 +89,18 @@ struct TripLibraryView: View {
         NavigationLink {
             TripIdeaEditor(idea: idea)
         } label: {
-            TripRow(idea: idea)
+            IdeaRow(idea: idea)
+        }
+        .swipeActions(edge: .leading) {
+            Button("Add to Plan", systemImage: "calendar.badge.plus") {
+                planTarget = PlanTarget(destination: idea.destination)
+            }
+            .tint(.accentColor)
+        }
+        .contextMenu {
+            Button("Add to Plan", systemImage: "calendar.badge.plus") {
+                planTarget = PlanTarget(destination: idea.destination)
+            }
         }
     }
 
@@ -157,7 +175,7 @@ struct TripLibraryView: View {
 
 // MARK: - Row
 
-struct TripRow: View {
+struct IdeaRow: View {
     let idea: TripIdea
 
     var body: some View {
@@ -229,6 +247,9 @@ struct TripIdeaEditor: View {
     @State private var isLocating = false
     @State private var isPlanning = false
     @State private var planError: String?
+    @State private var planTarget: PlanTarget?
+    @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
+    @Environment(AppModel.self) private var app
 
     private let monthNames = Calendar.current.shortMonthSymbols
     private var engine: PlannerEngine { PlannerEngine(rawValue: engineRaw) ?? .onDevice }
@@ -320,6 +341,8 @@ struct TripIdeaEditor: View {
                 .pickerStyle(.segmented)
             }
 
+            planningSection
+
             if !idea.planningTips.isEmpty {
                 Section("Planning Tips") {
                     ForEach(idea.planningTips, id: \.self) { tip in
@@ -375,12 +398,75 @@ struct TripIdeaEditor: View {
         }
         .navigationTitle(idea.name.isEmpty ? "New Idea" : idea.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Add to Plan", systemImage: "calendar.badge.plus") {
+                    planTarget = PlanTarget(destination: idea.destination)
+                }
+                .disabled(idea.name.isEmpty)
+            }
+        }
+        .sheet(item: $planTarget) { target in
+            AddToPlanSheet(destination: target.destination,
+                           suggestedStart: RecommendationEngine.suggestedStart(for: target.destination),
+                           party: TravelParty(rawValue: defaultParty) ?? .family)
+        }
         .onDisappear {
             idea.dedupKey = TripIdea.dedupKey(name: idea.name, region: idea.region)
             // Clears itself once the idea has what the recommender needs.
             if !idea.tripTypes.isEmpty && !(idea.primeMonths + idea.shoulderMonths).isEmpty {
                 idea.needsReview = false
             }
+        }
+    }
+
+    // MARK: Planning details
+
+    private var planningSection: some View {
+        Section {
+            Picker("Getting There", selection: Binding(
+                get: { TravelMode(rawValue: idea.travelModeRaw) ?? .unknown },
+                set: { idea.travelModeRaw = $0.rawValue })) {
+                ForEach(TravelMode.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+            }
+            if !idea.travelModeRaw.isEmpty {
+                LabeledContent("Hours One Way") {
+                    TextField("Hours", value: $idea.travelHours,
+                              format: .number.precision(.fractionLength(0...1)))
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            Stepper(idea.maxDays == 0 ? "Trip length: not set"
+                    : "Trip length: \(idea.minDays)–\(idea.maxDays) days",
+                    onIncrement: {
+                        if idea.maxDays == 0 { idea.minDays = 2; idea.maxDays = 3 }
+                        else { idea.maxDays = min(idea.maxDays + 1, 30) }
+                    },
+                    onDecrement: {
+                        if idea.maxDays > idea.minDays { idea.maxDays -= 1 }
+                        else if idea.minDays > 1 { idea.minDays -= 1; idea.maxDays = idea.minDays }
+                        else { idea.minDays = 0; idea.maxDays = 0 }
+                    })
+            LabeledContent("Book Ahead (days)") {
+                TextField("Days", value: $idea.bookAheadDays, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            TextField("Book first (e.g. campsite on recreation.gov)", text: $idea.anchorBooking)
+            Stepper(idea.minKidAge == 0 ? "Any kid age" : "Kids \(idea.minKidAge)+",
+                    value: $idea.minKidAge, in: 0...17)
+            Picker("Comfort", selection: Binding(
+                get: { ComfortRating(rawValue: idea.comfortRaw) ?? .unknown },
+                set: { idea.comfortRaw = $0.rawValue })) {
+                ForEach(ComfortRating.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("International (passports)", isOn: $idea.international)
+            TextField("Heads up (safety or timing caveat)", text: $idea.headsUp, axis: .vertical)
+        } header: {
+            Text("Planning")
+        } footer: {
+            Text("Used to rank trips in the Finder and to build the plan's checklist when you add this to your plan.")
         }
     }
 
@@ -421,7 +507,8 @@ struct TripIdeaEditor: View {
         planError = nil
         Task {
             do {
-                let plan = try await TripPlanner.plan(notes: notes, existing: existing, engine: engine)
+                let plan = try await TripPlanner.plan(notes: notes, existing: existing, engine: engine,
+                                                      homeName: app.homeName)
                 await idea.apply(plan)
                 if let message = plan.notice { planError = message }
             } catch {
