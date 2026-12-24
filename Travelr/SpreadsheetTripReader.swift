@@ -374,15 +374,16 @@ nonisolated enum TripRowMapper {
     /// A month named by number, abbreviation ("Sep", "Sept") or full name —
     /// but not words that merely start like one ("Mardi Gras", "Marathon").
     private static func month(in text: Substring) -> Int? {
-        for word in text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
-            if let n = Int(word), (1...12).contains(n) { return n }
+        let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        // A name beats a number: "1 June" is June, not January.
+        for word in words {
             let w = word.lowercased()
             guard w.count >= 3 else { continue }
             if let index = monthNames.firstIndex(where: { $0.hasPrefix(w) }) {
                 return index + 1
             }
         }
-        return nil
+        return words.lazy.compactMap { Int($0) }.first { (1...12).contains($0) }
     }
 
     /// Seasons and the holidays events are usually pinned to, by word.
@@ -494,7 +495,12 @@ nonisolated enum TripRowMapper {
 
     private static let typeSynonyms: [TripType: [String]] = [
         .beach: ["beach", "coast", "ocean", "island"],
-        .backpacking: ["backpack", "hiking", "hike", "trek", "camping", "thruhike"],
+        .backpacking: ["backpack", "trek", "camping", "thruhike"],
+        .hiking: ["hike", "hiking", "dayhike", "trail"],
+        .lakes: ["lake", "swim"],
+        .culture: ["culture", "food", "art"],
+        .familyVisit: ["visitfamily", "relatives"],
+        .clothingOptional: ["clothopt", "naturist", "nude"],
         .hotSprings: ["hotspring", "springs", "soak", "onsen"],
         .snow: ["snow", "ski", "snowboard"],
         .familyResort: ["familyresort", "resort", "family", "allinclusive"],

@@ -141,7 +141,7 @@ private struct RenewalsSummary: View {
     var body: some View {
         let today = LocalDate.today()
         let horizon = today.adding(days: 548)
-        let names = Dictionary(uniqueKeysWithValues: travelers.map { ($0.id, $0.name) })
+        let names = Dictionary(travelers.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let items: [(id: UUID, title: String, expiry: LocalDate, status: String)] =
             programs.compactMap { program in
                 guard let expiry = program.expiry, expiry <= horizon, let rule = rules.rule(for: program.program) else { return nil }

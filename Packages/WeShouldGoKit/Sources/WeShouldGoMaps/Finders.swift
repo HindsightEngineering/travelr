@@ -211,7 +211,9 @@ public enum Finders {
                             place.etaAtPlace = departAt.addingTimeInterval(sample.time)
                             return place
                         }
-                    let nearbyParks = await search(center: sample.point, radius: radius, categories: [.park, .playground], textFilter: nil)
+                    // Category search only: the extra "splash pad"-style text searches would add three
+                    // requests per sample and trip MapKit's per-minute limit.
+                    let nearbyParks = await search(center: sample.point, radius: radius, categories: [.park], textFilter: nil)
                     return (food, nearbyParks)
                 }
             }

@@ -13,20 +13,20 @@ enum SampleData {
     static func insert(into repository: Repository, context: ModelContext) {
         var travelers = repository.travelers()
         if travelers.isEmpty {
-            let kyle = Traveler(name: "Kyle", color: .blue, birthDate: LocalDate(year: 1988, month: 3, day: 2))
-            kyle.defaultHomeAirport = "SAN"
+            let alex = Traveler(name: "Alex", color: .blue, birthDate: LocalDate(year: 1990, month: 1, day: 15))
+            alex.defaultHomeAirport = "SAN"
             let sam = Traveler(name: "Sam", color: .green)
             sam.birthYearKnown = false
-            let june = Traveler(name: "June", color: .orange, birthDate: LocalDate(year: 2024, month: 8, day: 18))
+            let june = Traveler(name: "June", color: .orange, birthDate: LocalDate(year: 2024, month: 6, day: 1))
             june.napWindows = [TimeWindow(start: (12, 30), end: (14, 30))]
             june.bedtimeMinutes = 19 * 60 + 30
             june.isCarNapper = true
             june.needs = [.stroller, .carSeat, .crib]
-            for (index, traveler) in [kyle, sam, june].enumerated() {
+            for (index, traveler) in [alex, sam, june].enumerated() {
                 traveler.sortOrder = index
                 context.insert(traveler)
             }
-            travelers = [kyle, sam, june]
+            travelers = [alex, sam, june]
         }
         let ids = travelers.map(\.id)
         let adults = travelers.filter { !$0.info.isChild(on: .today()) }

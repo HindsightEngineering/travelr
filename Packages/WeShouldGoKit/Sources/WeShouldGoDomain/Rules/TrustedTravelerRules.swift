@@ -113,11 +113,11 @@ public enum TrustedTravelerEngine {
         let name = info.travelerName
         let program = rule.name
         func at9(_ day: LocalDate) -> Date { day.date(atMinutes: 9 * 60, in: timeZone) }
-        func add(_ key: String, _ fireAt: Date, _ message: String, sensitive: Bool = false) {
+        func add(_ key: String, _ fireAt: Date, _ message: String, sensitive: Bool = false, catchUp: Bool = false) {
             guard fireAt > now else { return }
             result.append(PlannedReminder(
                 ruleKey: "ttp:\(info.id):\(key)", kind: .trustedTravelerRenewal, fireAt: fireAt, message: message,
-                isTimeSensitive: sensitive, travelerID: info.travelerID, relatedRecordID: info.id
+                isTimeSensitive: sensitive, travelerID: info.travelerID, relatedRecordID: info.id, isCatchUp: catchUp
             ))
         }
 
@@ -128,7 +128,9 @@ public enum TrustedTravelerEngine {
                 String(localized: "You can renew \(name)'s \(program) now."))
             for months in rule.nudgeMonthsBefore where months < rule.renewalWindowMonths {
                 add("nudge\(months)", at9(addMonths(-months, to: expiry)),
-                    String(localized: "\(name)'s \(program) expires in \(months) months. Renew to avoid a gap."))
+                    months == 1
+                        ? String(localized: "\(name)'s \(program) expires in one month. Renew to avoid a gap.")
+                        : String(localized: "\(name)'s \(program) expires in \(months) months. Renew to avoid a gap."))
             }
             let finalDay = expiry.adding(days: -rule.finalWarningDaysBefore)
             let deadline = Self.format(expiry)
@@ -148,7 +150,8 @@ public enum TrustedTravelerEngine {
             if info.status == .conditionallyApproved {
                 let changed = info.statusChangedAt ?? now
                 add("schedule", changed.addingTimeInterval(24 * 3600),
-                    String(localized: "\(name) is conditionally approved: schedule the interview or use Enrollment on Arrival."))
+                    String(localized: "\(name) is conditionally approved: schedule the interview or use Enrollment on Arrival."),
+                    catchUp: info.statusChangedAt == nil)
             }
             if info.status == .interviewScheduled, let interview = info.interviewAt {
                 let place = info.interviewLocation.isEmpty ? "" : " · \(info.interviewLocation)"
@@ -161,7 +164,8 @@ public enum TrustedTravelerEngine {
         case .approved:
             let changed = info.statusChangedAt ?? now
             add("newExpiry", changed.addingTimeInterval(24 * 3600),
-                String(localized: "Enter \(name)'s new \(program) expiry date to restart renewal reminders."))
+                String(localized: "Enter \(name)'s new \(program) expiry date to restart renewal reminders."),
+                catchUp: info.statusChangedAt == nil)
 
         case .expired:
             break
@@ -201,12 +205,14 @@ public enum DocumentReminderRules {
             ))
         }
         for trip in internationalTrips where TrustedTravelerEngine.addMonths(-6, to: expiry) < trip.end {
-            let fireAt = max(now.addingTimeInterval(3600), trip.start.adding(days: -120).date(atMinutes: 9 * 60, in: timeZone))
+            let ideal = trip.start.adding(days: -120).date(atMinutes: 9 * 60, in: timeZone)
+            let isLate = ideal <= now
+            let fireAt = isLate ? now.addingTimeInterval(3600) : ideal
             guard trip.start.date(atMinutes: 0, in: timeZone) > now else { continue }
             result.append(PlannedReminder(
                 ruleKey: "passport:\(id):trip:\(trip.tripID)", kind: .passportRenewal, fireAt: fireAt,
                 message: String(localized: "\(travelerName)'s passport expires within 6 months of \(trip.title). Many countries won't allow entry."),
-                tripID: trip.tripID, travelerID: travelerID, relatedRecordID: id
+                tripID: trip.tripID, travelerID: travelerID, relatedRecordID: id, isCatchUp: isLate
             ))
         }
         return result

@@ -7,7 +7,7 @@ import Foundation
 ///
 /// The plan comes back through a strict `save_trip_plan` tool rather than a
 /// JSON response format: web search answers carry citations, and a strict
-/// tool keeps the plan's shape guaranteed alongside them. Claude Opus 5.5
+/// tool keeps the plan's shape guaranteed alongside them. Claude Opus 5.6
 /// doesn't allow *forcing* a tool call, so the prompt asks for it and the
 /// code nudges once if it's skipped.
 nonisolated enum ClaudeTripPlanner {
@@ -15,7 +15,7 @@ nonisolated enum ClaudeTripPlanner {
     static let keychainAccount = "anthropic-api-key"
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
-    private static let model = "claude-opus-5-5"
+    private static let model = "claude-opus-5-6"
     static let toolName = "save_trip_plan"
 
     static func plan(prompt: String, apiKey: String) async throws -> TripPlan {
@@ -164,6 +164,10 @@ nonisolated enum ClaudeTripPlanner {
             let body = requestBody(system: system, tool: tool, maxSearches: maxSearches)
             let data = try await send(body: body, messages: messages, apiKey: apiKey)
             let response = try parse(data, toolName: toolName)
+            // A plan cut off at the length limit isn't valid JSON; say so plainly.
+            if response.stopReason == "max_tokens" {
+                throw PlannerError.service("Claude's answer was too long to finish. Try a shorter or more specific description.")
+            }
             sources += response.sources.filter { !sources.contains($0) }
 
             if let input = response.planInput {
@@ -322,7 +326,7 @@ nonisolated enum ClaudeTripPlanner {
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -331,7 +335,7 @@ nonisolated enum ClaudeTripPlanner {
                 .flatMap { $0["error"] as? [String: Any] }
                 .flatMap { $0["message"] as? String }
             switch status {
-            case 401, 403: throw PlannerError.invalidAPIKey
+            case 401: throw PlannerError.invalidAPIKey
             case 429, 529: throw PlannerError.service("Claude is busy right now. Try again in a minute.")
             default: throw PlannerError.service(message ?? "Claude returned an error (HTTP \(status)).")
             }

@@ -46,7 +46,7 @@ struct TripListView: View {
     }
 
     var body: some View {
-        let byID = Dictionary(uniqueKeysWithValues: visibleTrips.map { ($0.id, $0) })
+        let byID = Dictionary(visibleTrips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let groups = TripListOrganizer.organize(visibleTrips.map(TripListItem.init), sort: sort, ascending: ascending, today: today)
 
         list(groups: groups, byID: byID)
@@ -155,7 +155,7 @@ struct TripListView: View {
                     TripRow(trip: trip, today: today, zoom: zoom)
                 }
                 .swipeActions(edge: .leading) {
-                    if trip.status != .completed {
+                    if trip.status != .completed, !app.isReadOnly(trip) {
                         Button("Completed", systemImage: "flag.checkered") { markCompleted(trip) }
                             .tint(.green)
                     }
@@ -166,7 +166,7 @@ struct TripListView: View {
                         .tint(.indigo)
                 }
                 .contextMenu {
-                    if trip.status != .completed {
+                    if trip.status != .completed, !app.isReadOnly(trip) {
                         Button("Mark Completed", systemImage: "flag.checkered") { markCompleted(trip) }
                     }
                     Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(trip) }

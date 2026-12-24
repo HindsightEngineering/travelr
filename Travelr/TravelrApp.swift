@@ -23,21 +23,7 @@ struct TravelrApp: App {
     @State private var app = AppModel(container: AppModel.makeContainer(), usesCloudSync: true)
 
     /// Trip ideas — Travelr's own store.
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            TripIdea.self,
-        ])
-        // Local only, as before. The app now has a CloudKit container (for trip
-        // sync), so without `.none` SwiftData would start mirroring ideas to it.
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false,
-                                                    cloudKitDatabase: .none)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    private let sharedModelContainer = IdeaStore.makeContainer()
 
     var body: some Scene {
         WindowGroup {

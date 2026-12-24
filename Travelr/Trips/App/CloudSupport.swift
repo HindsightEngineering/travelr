@@ -1,7 +1,11 @@
 import CloudKit
 import SwiftUI
+import UserNotifications
 import WeShouldGoDomain
 import WeShouldGoSync
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // Production pieces of the We Should Go sync spike (WeShouldGo/Spike), kept
 // when the trip planner moved into Travelr: the container, CloudKit push
@@ -30,14 +34,26 @@ enum ShareAcceptance {
 
 #if os(iOS)
 /// Registers for CloudKit pushes and receives share invitations.
-final class TravelrAppDelegate: NSObject, UIApplicationDelegate {
+final class TravelrAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         // CloudKit pushes drive CKSyncEngine.
         application.registerForRemoteNotifications()
+        UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    /// Tapping a trip reminder opens that trip.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let raw = response.notification.request.content.userInfo["tripID"] as? String, let id = UUID(uuidString: raw) else { return }
+        AppRouter.shared.pendingTripID = id
+    }
+
+    /// Reminders still show while the app is open.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
     }
 
     func application(
@@ -74,12 +90,7 @@ enum SharePresenter {
     /// Presents the system sharing UI for an existing (already saved) share.
     static func present(_ share: CKShare, container: CKContainer, onStopSharing: @escaping @MainActor () -> Void) {
         #if os(iOS)
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }
-        guard var top = scene?.keyWindow?.rootViewController else { return }
-        while let presented = top.presentedViewController { top = presented }
-
+        guard let top = topViewController() else { return }
         let controller = UICloudSharingController(share: share, container: container)
         controller.availablePermissions = [.allowPrivate, .allowReadWrite, .allowReadOnly]
         delegate.onStopSharing = onStopSharing
@@ -93,6 +104,26 @@ enum SharePresenter {
     }
 
     #if os(iOS)
+    /// Whatever is on screen now, including sheets.
+    private static func topViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard var top = scene?.keyWindow?.rootViewController else { return nil }
+        while let presented = top.presentedViewController { top = presented }
+        return top
+    }
+
+    /// The system share sheet, for exported files and text.
+    static func share(_ items: [Any]) {
+        guard let top = topViewController() else { return }
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // iPad shows this as a popover, which needs somewhere to point.
+        controller.popoverPresentationController?.sourceView = top.view
+        controller.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+        top.present(controller, animated: true)
+    }
+
     private static let delegate = SharingDelegate()
     #endif
 }

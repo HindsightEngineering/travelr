@@ -34,7 +34,7 @@ public enum AssignmentChecker {
         tripTravelerIDs: [UUID],
         napTimeZoneID: String
     ) -> [AssignmentWarning] {
-        let byID = Dictionary(uniqueKeysWithValues: travelers.map { ($0.id, $0) })
+        let byID = Dictionary(travelers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var warnings: [AssignmentWarning] = []
 
         for entry in entries {

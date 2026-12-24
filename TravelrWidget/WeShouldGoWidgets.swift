@@ -58,16 +58,17 @@ private struct CountdownView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
 
-    private var days: Int? {
-        guard let trip = entry.snapshot?.nextTrip else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        let today = calendar.date(from: Calendar.current.dateComponents([.year, .month, .day], from: entry.date)) ?? entry.date
-        return calendar.dateComponents([.day], from: today, to: trip.startDate).day
+    /// The next trip, unless it has ended since the app last ran.
+    private var trip: WidgetSnapshot.TripSummary? {
+        guard let trip = entry.snapshot?.nextTrip, trip.days(from: entry.date).toEnd >= 0 else { return nil }
+        return trip
     }
 
+    private var days: Int { trip?.days(from: entry.date).toStart ?? 0 }
+    private var isInProgress: Bool { days <= 0 }
+
     var body: some View {
-        if let trip = entry.snapshot?.nextTrip {
+        if let trip {
             #if os(iOS)
             accessoryOrSystem(trip)
             #else
@@ -84,12 +85,16 @@ private struct CountdownView: View {
             switch family {
             case .accessoryCircular:
                 VStack(spacing: 0) {
-                    Text(trip.isInProgress ? "✈︎" : "\(max(0, days ?? 0))").font(.title2.bold())
-                    Text("days").font(.caption2)
+                    if isInProgress {
+                        Image(systemName: "airplane").font(.title2.bold())
+                    } else {
+                        Text("\(days)").font(.title2.bold())
+                        Text(days == 1 ? "day" : "days").font(.caption2)
+                    }
                 }
                 .widgetAccentable()
             case .accessoryInline:
-                Text(trip.isInProgress ? "\(trip.title) — today" : "\(trip.title) in \(max(0, days ?? 0))d")
+                Text(isInProgress ? "\(trip.title) — now" : "\(trip.title) in \(days)d")
             case .accessoryRectangular:
                 VStack(alignment: .leading) {
                     Text(trip.title).font(.headline).lineLimit(1)
@@ -117,10 +122,10 @@ private struct CountdownView: View {
     }
 
     private var countdownText: String {
-        guard let trip = entry.snapshot?.nextTrip else { return "" }
-        if trip.isInProgress { return String(localized: "Happening now") }
-        switch days ?? 0 {
-        case ...0: return String(localized: "Today")
+        guard let trip else { return "" }
+        switch days {
+        case ..<0: return String(localized: "Happening now")
+        case 0: return trip.days(from: entry.date).toEnd == 0 ? String(localized: "Today") : String(localized: "Starts today")
         case 1: return String(localized: "Tomorrow")
         case let n: return String(localized: "\(n) days")
         }

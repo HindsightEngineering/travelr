@@ -4,6 +4,7 @@ import UIKit
 // queue (see recognizeText), so Vision's missing Sendable marks are safe.
 @preconcurrency import Vision
 import PDFKit
+import ImageIO
 
 /// Errors surfaced to the UI — no silent nil returns.
 nonisolated enum TripImportError: LocalizedError {
@@ -101,11 +102,84 @@ nonisolated enum TripImportManager {
     // MARK: - Photo import
 
     static func importPhoto(data: Data, fallbackName: String) async throws -> [ImportedIdea] {
-        guard let image = UIImage(data: data), let cgImage = image.cgImage else {
-            throw TripImportError.unreadableImage
-        }
+        guard let cgImage = uprightImage(from: data) else { throw TripImportError.unreadableImage }
         let text = await recognizeText(in: cgImage)
         return await analyzed(image: cgImage, text: text, fallbackName: fallbackName)
+    }
+
+    /// The photo turned the right way up. iPhone photos are stored sideways with a rotation tag,
+    /// which a bare CGImage ignores — so text in portrait photos was read lying on its side.
+    private static func uprightImage(from data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 3000,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    // MARK: - Pasted text
+
+    /// A pasted list or note. Cells copied from a spreadsheet are read by column; anything else goes
+    /// to the on-device model, and without one each line becomes an idea to review.
+    static func importText(_ text: String) async throws -> [ImportedIdea] {
+        let lines = listLines(in: text)
+        guard !lines.isEmpty else { throw TripImportError.nothingFound }
+
+        if text.contains("\t") {
+            let rows = text.split(whereSeparator: \.isNewline).map { line in
+                line.split(separator: "\t", omittingEmptySubsequences: false)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+            }
+            if let mapped = TripRowMapper.map(rows: rows), !mapped.isEmpty {
+                return await ImportResolver.resolve(mapped)
+            }
+        }
+
+        // The model reads a limited amount and returns at most 12 ideas, so long lists go in parts.
+        var ideas: [ImportedIdea] = []
+        for start in stride(from: 0, to: min(lines.count, 200), by: 10) {
+            let part = Array(lines[start..<min(start + 10, lines.count)])
+            if let read = await AITripAnalyzer.analyze(image: nil, text: part.joined(separator: "\n")), !read.isEmpty {
+                ideas += read
+            } else {
+                ideas += part.map(placeholder)
+            }
+        }
+        return ideas
+    }
+
+    /// Non-empty lines without their bullets, numbers or check boxes.
+    static func listLines(in text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            var item = Substring(line.trimmingCharacters(in: .whitespaces))
+            for box in ["- [ ]", "- [x]", "- [X]"] where item.hasPrefix(box) { item = item.dropFirst(box.count) }
+            item = item.drop { "•◦▪‣–—-*☐☑✓".contains($0) || $0.isWhitespace }
+            // "3. Zion" and "3) Zion", but not "49er Trail" or "4.5 mile loop".
+            let digits = item.prefix { $0.isNumber }
+            let rest = item.dropFirst(digits.count)
+            if !digits.isEmpty, let mark = rest.first, mark == "." || mark == ")",
+               rest.dropFirst().first?.isWhitespace ?? true {
+                item = rest.dropFirst()
+            }
+            let cleaned = item.trimmingCharacters(in: .whitespaces)
+            return cleaned.isEmpty ? nil : cleaned
+        }
+    }
+
+    /// "Zion — go in spring" → an idea named Zion, with the whole line kept as its summary.
+    private static func placeholder(for line: String) -> ImportedIdea {
+        var name = line
+        for separator in [" — ", " – ", " - ", ": "] {
+            if let range = name.range(of: separator) { name = String(name[..<range.lowerBound]) }
+        }
+        let destination = Destination(
+            id: UUID().uuidString, name: String(name.prefix(80)), region: "",
+            summary: name == line ? "" : line, tripTypes: [], monthFit: [:],
+            kidFriendly: false, permitRequired: false, driveableHint: false,
+            budgetTier: 2, whyNow: "", coordinate: nil)
+        return ImportedIdea(destination: destination, needsReview: true)
     }
 
     // MARK: - PDF import

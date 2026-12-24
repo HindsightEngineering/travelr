@@ -36,7 +36,7 @@ nonisolated enum PlannerEngine: String, CaseIterable, Identifiable, Sendable {
         case .appleCloud:
             "A larger Apple model run privately in Apple's cloud. Free with a daily limit, no web search. Needs Apple to enable Private Cloud Compute for this app; otherwise plans fall back to the on-device model."
         case .claude:
-            "Claude Opus 5.5 checks current details on the web — seasons, permits, booking windows, event dates — and links its sources. Uses your Anthropic API key; each plan is billed to your account."
+            "Claude Opus 5.6 checks current details on the web — seasons, permits, booking windows, event dates — and links its sources. Uses your Anthropic API key; each plan is billed to your account."
         }
     }
 

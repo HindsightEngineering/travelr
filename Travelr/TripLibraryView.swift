@@ -1,11 +1,13 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
 
 // MARK: - Trips database
 
 struct TripLibraryView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppRouter.self) private var router
+    @Environment(TripImportCoordinator.self) private var importer
     @Query(sort: \TripIdea.name) private var ideas: [TripIdea]
 
     @State private var searchText = ""
@@ -14,6 +16,10 @@ struct TripLibraryView: View {
     @State private var reviewOnly = false
     @State private var sortOrder = SortOrder.name
     @State private var planTarget: PlanTarget?
+    @State private var isPickingPhotos = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var isPickingFiles = false
+    @State private var isPasting = false
     @AppStorage(FinderSettings.partyKey) private var defaultParty = TravelParty.family.rawValue
 
     enum SortOrder: String, CaseIterable, Identifiable {
@@ -73,9 +79,33 @@ struct TripLibraryView: View {
                            suggestedStart: RecommendationEngine.suggestedStart(for: target.destination),
                            party: TravelParty(rawValue: defaultParty) ?? .family)
         }
+        .photosPicker(isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
+        .onChange(of: photos) { _, picked in
+            guard !picked.isEmpty else { return }
+            photos = []
+            Task { await importer.importPhotos(picked, context: context) }
+        }
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: TripImportCoordinator.fileTypes,
+                      allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): Task { await importer.importPicked(urls, context: context) }
+            case .failure(let error): importer.lastError = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: $isPasting) {
+            PasteIdeasSheet { text in Task { await importer.importText(text, context: context) } }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add Trip Idea", systemImage: "plus") {
+                Menu("Add Trip Idea", systemImage: "plus") {
+                    Button("New Idea", systemImage: "square.and.pencil") { router.open(.addIdea) }
+                    Section("Import") {
+                        Button("From Photos or Screenshots", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
+                        Button("From Files", systemImage: "doc") { isPickingFiles = true }
+                        Button("Paste a List", systemImage: "list.clipboard") { isPasting = true }
+                    }
+                    .disabled(importer.isImporting)
+                } primaryAction: {
                     router.open(.addIdea)
                 }
             }
@@ -169,6 +199,48 @@ struct TripLibraryView: View {
         for seed in SeedData.destinations
         where !existing.contains(TripIdea.dedupKey(name: seed.name, region: seed.region)) {
             context.insert(TripIdea(destination: seed))
+        }
+    }
+}
+
+// MARK: - Paste
+
+/// Several ideas at once, one per line — from Notes, a message or a spreadsheet.
+struct PasteIdeasSheet: View {
+    let onImport: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    private var count: Int { TripImportManager.listLines(in: text).count }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("One trip per line", text: $text, axis: .vertical)
+                        .lineLimit(8...20)
+                    PasteButton(payloadType: String.self) { strings in
+                        text += (text.isEmpty ? "" : "\n") + strings.joined(separator: "\n")
+                    }
+                } footer: {
+                    Text("Notes after a dash are kept, like “Zion — go in spring”. Rows copied from a spreadsheet work too. Trips already on your list are skipped.")
+                }
+            }
+            .navigationTitle("Paste a List")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") {
+                        onImport(text)
+                        dismiss()
+                    }
+                    .disabled(count == 0)
+                }
+            }
         }
     }
 }

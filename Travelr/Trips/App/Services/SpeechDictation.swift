@@ -30,11 +30,11 @@ final class SpeechDictation {
     func start() async {
         guard !isListening else { return }
         guard await Self.requestSpeechAuthorization() else {
-            state = .unavailable(String(localized: "Turn on Speech Recognition for We Should Go in Settings to use the mic."))
+            state = .unavailable(String(localized: "Turn on Speech Recognition for Travelr in Settings to use the mic."))
             return
         }
         guard await AVAudioApplication.requestRecordPermission() else {
-            state = .unavailable(String(localized: "Turn on Microphone access for We Should Go in Settings to use the mic."))
+            state = .unavailable(String(localized: "Turn on Microphone access for Travelr in Settings to use the mic."))
             return
         }
         guard let recognizer, recognizer.isAvailable else {

@@ -105,7 +105,8 @@ struct FinderSheet: View {
                     }
                 }
             }
-            .task(id: "\(minutes)-\(textFilter)") { await load() }
+            // Not on `textFilter`: a search per keystroke runs into MapKit's request limit.
+            .task(id: minutes) { await load() }
             .sensoryFeedback(.success, trigger: savedIDs.count)
             .sheet(item: $nested) { inner in
                 FinderSheet(request: inner, trip: trip)
@@ -136,6 +137,7 @@ struct FinderSheet: View {
             }
             if request.mode != .kid {
                 TextField("Filter: tacos, pizza, healthy…", text: $textFilter)
+                    .submitLabel(.search)
                     .onSubmit { Task { await load() } }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -182,9 +184,6 @@ struct FinderSheet: View {
             } catch {
                 errorMessage = String(localized: "Couldn't get the route. Check the leg's start and end places.")
             }
-        }
-        if results.isEmpty, errorMessage == nil, !isLoading {
-            errorMessage = nil
         }
     }
 

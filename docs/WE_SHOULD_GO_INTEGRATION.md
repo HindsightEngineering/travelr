@@ -1,19 +1,18 @@
 # We Should Go, merged into Travelr
 
-**Status (Dec 3, 2026):** We Should Go's `feature/v1-core` branch (phases 1–3
-code-complete, phase 2 sync/sharing code-complete but not device-tested) is
-merged into Travelr. Travelr is the one app; We Should Go's trip model
-replaces the lighter Plan tab Travelr had briefly.
+**Status (Dec 24, 2026):** merged Dec 3; full QC pass and feature audit Dec 24
+(see [QC_AUDIT.md](QC_AUDIT.md)). Travelr is the one app.
 
-> Not compiled in the environment that did the merge (no Xcode). Build,
-> fix any slips, then run both test suites: the app's (`TravelrTests`) and
-> the package's (`Packages/WeShouldGoKit`, 49 tests in We Should Go).
+> Still not built in Xcode. The audit type-checked every file and ran the
+> tests on Linux against stand-ins for Apple's frameworks, which catches
+> Swift mistakes but not wrong Apple API signatures or on-device behavior.
+> Build, then run both suites: `TravelrTests` and `Packages/WeShouldGoKit`.
 
 ## Where things live
 
 | Path | What |
 |---|---|
-| `Packages/WeShouldGoKit/` | We Should Go's local package, **unchanged**: Domain (models, repository, rules, timeline), Reference (airports, nonstop routes, packing templates, trusted-traveler rules), Sync (CKSyncEngine), AI (trip description parser), Maps (drive times, finders). Linked to the app target. |
+| `Packages/WeShouldGoKit/` | We Should Go's local package (fixes from the Dec 24 audit are in): Domain (models, repository, rules, timeline), Reference (airports, nonstop routes, packing templates, trusted-traveler rules), Sync (CKSyncEngine), AI (trip description parser), Maps (drive times, finders). Linked to the app target. |
 | `Travelr/Trips/` | We Should Go's app layer (App services, Components, Features). Only the changes below. |
 | `Travelr/*.swift` | Travelr: Finder, curated picks, ideas, import, trip options. |
 | `Travelr/PlanBridge.swift` | Finder / options / ideas → the planner's New Trip editor. |
@@ -43,4 +42,4 @@ replaces the lighter Plan tab Travelr had briefly.
 2. Run the sharing checklist on two Apple IDs (We Should Go D1 is still pending).
 3. Decide whether ideas should sync (and with family): flip the idea store to the same container, or move ideas into the planner's household zone.
 4. Widgets still use mirrored snapshot types; link WeShouldGoDomain to the widget target and delete the mirror (We Should Go TODO).
-5. We Should Go phase 4–5 items (booking import, Smart Import, EventKit export, PDFs, lounges, Siri) — the Finder, curated picks and trip options already cover part of phase 5's brainstorm.
+5. We Should Go phase 4–5 items (booking import, Smart Import, lounges, Siri; PDF and calendar export are done) — the Finder, curated picks and trip options already cover part of phase 5's brainstorm.

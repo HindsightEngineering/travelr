@@ -47,10 +47,10 @@ struct ContentView: View {
         // just makes it wait.
         .tripImportUI(importer, isActive: !router.isPresentingSheet)
         .onOpenURL { router.handle($0) }
-        .onChange(of: router.pendingTripID) { _, id in
+        .onChange(of: router.pendingTripID, initial: true) { _, id in
             guard let id else { return }
-            app.selectedTripID = id
             router.pendingTripID = nil
+            app.openTrip(id)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {

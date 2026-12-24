@@ -13,7 +13,9 @@ struct OnboardingView: View {
     @State private var homeAddress = ""
     @State private var homeLatitude: Double?
     @State private var homeLongitude: Double?
-    @State private var homeAirports = ""
+    @State private var homeAirports: [String] = []
+    /// People already here: this app was set up before, or iCloud brought them in.
+    @State private var existing: [Traveler] = []
     @State private var people: [Person] = [Person(name: "", isMe: true)]
     @State private var addSampleTrip = false
 
@@ -42,7 +44,7 @@ struct OnboardingView: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Welcome to We Should Go")
+            .navigationTitle("Welcome to Travelr")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if step > 0 {
@@ -57,13 +59,30 @@ struct OnboardingView: View {
                     }
                 }
             }
+            .onAppear(perform: load)
         }
+    }
+
+    /// Starts from what's already known, so finishing never erases it.
+    private func load() {
+        let settings = app.repository.householdSettings()
+        homeAddress = settings.homeAddress
+        homeLatitude = settings.homeLatitude
+        homeLongitude = settings.homeLongitude
+        homeAirports = settings.homeAirports
+        existing = app.travelers().filter { !$0.name.isEmpty }
+        if !existing.isEmpty { people = [] }
     }
 
     private var homeStep: some View {
         Section {
             HStack {
-                TextField("Home address or city", text: $homeAddress)
+                TextField("Home address or city", text: Binding(get: { homeAddress }, set: { newValue in
+                    guard newValue != homeAddress else { return }
+                    homeAddress = newValue
+                    homeLatitude = nil
+                    homeLongitude = nil
+                }))
                     .textContentType(.fullStreetAddress)
                 PlaceSearchButton(title: "Find", initialQuery: homeAddress) { result in
                     homeAddress = result.address.isEmpty ? result.name : result.address
@@ -72,8 +91,7 @@ struct OnboardingView: View {
                 }
                 .labelStyle(.iconOnly)
             }
-            TextField("Home airport (e.g. SAN)", text: $homeAirports)
-                .autocorrectionDisabled()
+            AirportCodesField(title: "Home airport (e.g. SAN)", codes: $homeAirports)
         } header: {
             Text("Step 1 of 3 · Home base")
         } footer: {
@@ -83,6 +101,13 @@ struct OnboardingView: View {
 
     private var travelersStep: some View {
         Section {
+            if !existing.isEmpty {
+                Text("Already here: \(existing.map(\.name).formatted(.list(type: .and)))")
+                Picker("This is me", selection: $meStorage) {
+                    Text("Not set").tag("")
+                    ForEach(existing) { Text($0.name).tag($0.id.uuidString) }
+                }
+            }
             ForEach($people) { $person in
                 VStack(alignment: .leading) {
                     TextField("Name", text: $person.name)
@@ -127,7 +152,8 @@ struct OnboardingView: View {
             settings.homeAddress = homeAddress
             settings.homeLatitude = homeLatitude
             settings.homeLongitude = homeLongitude
-            settings.homeAirports = homeAirports.uppercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            settings.homeAirports = homeAirports
+            settings.modifiedAt = .now
             settings.hasCompletedOnboarding = true
 
             let existing = app.travelers().count
@@ -143,6 +169,7 @@ struct OnboardingView: View {
                 if person.isMe { meStorage = traveler.id.uuidString }
             }
             app.repository.trySave()
+            app.locateHomeIfNeeded()
             if addSampleTrip { SampleData.insert(into: app) }
         }
         hasCompletedOnboarding = true

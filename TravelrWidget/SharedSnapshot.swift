@@ -27,6 +27,16 @@ struct WidgetSnapshot: Codable {
         var endDate: Date
         var isInProgress: Bool
         var coverThumbnail: Data?
+
+        /// Whole days from `date` (here) to the start and to the end. The app may not have run since
+        /// the snapshot was written, so the widget works these out itself instead of trusting it.
+        func days(from date: Date) -> (toStart: Int, toEnd: Int) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            let today = calendar.date(from: Calendar.current.dateComponents([.year, .month, .day], from: date)) ?? date
+            return (calendar.dateComponents([.day], from: today, to: startDate).day ?? 0,
+                    calendar.dateComponents([.day], from: today, to: endDate).day ?? 0)
+        }
     }
 
     struct Entry: Codable, Identifiable {

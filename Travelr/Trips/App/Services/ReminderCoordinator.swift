@@ -41,19 +41,24 @@ final class ReminderCoordinator: RepositoryObserver {
     }
 
     func replan() async {
-        isReplanning = true
-        defer { isReplanning = false }
-
+        // Two devices may each have set up the household before their first sync.
+        var changed = app.repository.mergeDuplicateHouseholdRecords()
         let trips = (try? app.context.fetch(FetchDescriptor<Trip>())) ?? []
-        var changed = false
-        for trip in trips where !app.isPendingDeletion(trip.id) {
-            let planned = TripReminderRules.plan(for: trip, preferences: preferences)
+        for trip in trips where !app.isPendingDeletion(trip.id) && !app.isReadOnly(trip) {
+            // Every kind gets a record; which ones notify is this device's choice (see `schedule`).
+            let planned = TripReminderRules.plan(for: trip)
             if app.repository.reconcileAutomaticReminders(planned, scope: trip.reminders, trip: trip) {
                 changed = true
             }
         }
         changed = HouseholdReminderPlanner.reconcile(app: app) || changed
-        if changed { app.repository.trySave() }
+        if changed {
+            // Only our own save is ignored. Edits made while notifications are being scheduled
+            // below must still trigger another plan.
+            isReplanning = true
+            app.repository.trySave()
+            isReplanning = false
+        }
         await schedule()
     }
 
@@ -63,8 +68,8 @@ final class ReminderCoordinator: RepositoryObserver {
         let reminders = (try? app.context.fetch(FetchDescriptor<Reminder>())) ?? []
         let me = UUID(storage: UserDefaults.standard.string(forKey: DeviceSettingsKey.meTravelerID) ?? "")
         let chosen = ReminderSelection.toSchedule(
-            reminders.map { ReminderSnapshot(id: $0.id, fireAt: $0.fireAt, isDone: $0.isDone, assigneeIDs: $0.assigneeIDs) },
-            now: .now, me: me
+            reminders.map { ReminderSnapshot(id: $0.id, fireAt: $0.fireAt, isDone: $0.isDone, assigneeIDs: $0.assigneeIDs, kind: $0.kind) },
+            now: .now, me: me, disabledKinds: preferences.disabledKinds
         )
 
         let settings = await center.notificationSettings()
@@ -80,11 +85,11 @@ final class ReminderCoordinator: RepositoryObserver {
         }
 
         center.removeAllPendingNotificationRequests()
-        let byID = Dictionary(uniqueKeysWithValues: reminders.map { ($0.id, $0) })
+        let byID = Dictionary(reminders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for snapshot in chosen {
             guard let reminder = byID[snapshot.id] else { continue }
             let content = UNMutableNotificationContent()
-            content.title = reminder.trip?.title ?? String(localized: "We Should Go")
+            content.title = reminder.trip?.title ?? String(localized: "Travelr")
             content.body = reminder.message
             content.sound = .default
             // Only check-in windows, ticket sales and the final Global Entry warning interrupt.
@@ -114,44 +119,37 @@ enum HouseholdReminderPlanner {
 
     static func plan(app: AppModel, now: Date = .now) -> [PlannedReminder] {
         let context = app.context
-        let disabled = app.reminders.preferences.disabledKinds
-        let names = Dictionary(uniqueKeysWithValues: app.travelers().map { ($0.id, $0.name) })
+        let names = Dictionary(app.travelers().map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let trips = ((try? context.fetch(FetchDescriptor<Trip>())) ?? [])
             .filter { $0.status != .cancelled && TravelStatsCalculator.isInternational($0, airports: ReferenceData.airports) }
         var planned: [PlannedReminder] = []
 
-        if !disabled.contains(.trustedTravelerRenewal) {
-            for program in (try? context.fetch(FetchDescriptor<TrustedTravelerProgram>())) ?? [] {
-                guard let rule = TravelIDRules.shared.rule(for: program.program) else { continue }
-                let starts = trips.filter { $0.travelerIDs.contains(program.travelerID) }
-                    .compactMap { trip in trip.start.map { (tripID: trip.id, title: trip.title, start: $0) } }
-                planned += TrustedTravelerEngine.reminders(
-                    TrustedTravelerInfo(program, travelerName: names[program.travelerID] ?? ""),
-                    rule: rule, now: now, internationalTripStarts: starts
-                )
-            }
+        for program in (try? context.fetch(FetchDescriptor<TrustedTravelerProgram>())) ?? [] {
+            guard let rule = TravelIDRules.shared.rule(for: program.program) else { continue }
+            let starts = trips.filter { $0.travelerIDs.contains(program.travelerID) }
+                .compactMap { trip in trip.start.map { (tripID: trip.id, title: trip.title, start: $0) } }
+            planned += TrustedTravelerEngine.reminders(
+                TrustedTravelerInfo(program, travelerName: names[program.travelerID] ?? ""),
+                rule: rule, now: now, internationalTripStarts: starts
+            )
         }
-        if !disabled.contains(.passportRenewal) {
-            for passport in (try? context.fetch(FetchDescriptor<PassportInfo>())) ?? [] {
-                let international = trips.filter { $0.travelerIDs.contains(passport.travelerID) }
-                    .compactMap { trip -> (tripID: UUID, title: String, start: LocalDate, end: LocalDate)? in
-                        guard let start = trip.start else { return nil }
-                        return (trip.id, trip.title, start, trip.end ?? start)
-                    }
-                planned += DocumentReminderRules.passport(
-                    id: passport.id, travelerID: passport.travelerID, travelerName: names[passport.travelerID] ?? "",
-                    expiresOn: passport.expiry, now: now, internationalTrips: international
-                )
-            }
+        for passport in (try? context.fetch(FetchDescriptor<PassportInfo>())) ?? [] {
+            let international = trips.filter { $0.travelerIDs.contains(passport.travelerID) }
+                .compactMap { trip -> (tripID: UUID, title: String, start: LocalDate, end: LocalDate)? in
+                    guard let start = trip.start else { return nil }
+                    return (trip.id, trip.title, start, trip.end ?? start)
+                }
+            planned += DocumentReminderRules.passport(
+                id: passport.id, travelerID: passport.travelerID, travelerName: names[passport.travelerID] ?? "",
+                expiresOn: passport.expiry, now: now, internationalTrips: international
+            )
         }
-        if !disabled.contains(.loyaltyExpiry) {
-            for account in (try? context.fetch(FetchDescriptor<LoyaltyAccount>())) ?? [] {
-                planned += DocumentReminderRules.loyalty(
-                    id: account.id, travelerID: account.travelerID, travelerName: names[account.travelerID] ?? "",
-                    provider: account.provider, statusExpires: account.statusExpiresOn.map(LocalDate.init(floating:)),
-                    companionExpires: account.companionPassExpiresOn.map(LocalDate.init(floating:)), now: now
-                )
-            }
+        for account in (try? context.fetch(FetchDescriptor<LoyaltyAccount>())) ?? [] {
+            planned += DocumentReminderRules.loyalty(
+                id: account.id, travelerID: account.travelerID, travelerName: names[account.travelerID] ?? "",
+                provider: account.provider, statusExpires: account.statusExpiresOn.map(LocalDate.init(floating:)),
+                companionExpires: account.companionPassExpiresOn.map(LocalDate.init(floating:)), now: now
+            )
         }
         return planned
     }

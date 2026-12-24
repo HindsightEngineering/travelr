@@ -12,13 +12,14 @@ struct BookingsView: View {
     let model: TripDetailModel
 
     @Environment(AppModel.self) private var app
+    @Environment(\.isTripReadOnly) private var isReadOnly
     @State private var isImporting = false
     @State private var previewURL: URL?
     @State private var copiedCode: String?
     @State private var finder: FinderRequest?
 
     /// Where a drive leg starts (its origin, the previous leg's end, or home).
-    private func routeStart(for leg: Transport) -> Coordinate? {
+    private func routeStart(for leg: Transport) -> WeShouldGoMaps.Coordinate? {
         let legs = trip.orderedTransports
         guard let index = legs.firstIndex(where: { $0.id == leg.id }) else { return nil }
         return DriveTimeCoordinator.routePoints(for: leg, index: index, legs: legs, trip: trip, home: app.repository.householdSettings())?.first
@@ -37,9 +38,11 @@ struct BookingsView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { model.editTarget = .transport(leg) }
                         .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                app.context.delete(leg)
-                                app.repository.trySave()
+                            if !isReadOnly {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    app.context.delete(leg)
+                                    app.repository.trySave()
+                                }
                             }
                         }
                 }
@@ -54,9 +57,11 @@ struct BookingsView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { model.editTarget = .lodging(stay) }
                         .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                app.context.delete(stay)
-                                app.repository.trySave()
+                            if !isReadOnly {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    app.context.delete(stay)
+                                    app.repository.trySave()
+                                }
                             }
                         }
                 }
@@ -70,13 +75,20 @@ struct BookingsView: View {
                         Label(attachment.title, systemImage: symbol(for: attachment.kind))
                     }
                     .swipeActions {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            app.context.delete(attachment)
-                            app.repository.trySave()
+                        if !isReadOnly {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                app.context.delete(attachment)
+                                app.repository.trySave()
+                            }
                         }
                     }
                 }
-                Button("Add Document", systemImage: "doc.badge.plus") { isImporting = true }
+                if trip.attachments.isEmpty, isReadOnly {
+                    Text("No documents").foregroundStyle(.secondary)
+                }
+                if !isReadOnly {
+                    Button("Add Document", systemImage: "doc.badge.plus") { isImporting = true }
+                }
             }
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.pdf, .image, .data], allowsMultipleSelection: true) { result in
@@ -137,7 +149,7 @@ struct TransportCard: View {
     let travelers: [Traveler]
     let onCopy: (String) -> Void
     var onFind: (FinderRequest) -> Void = { _ in }
-    var routeStart: Coordinate?
+    var routeStart: WeShouldGoMaps.Coordinate?
 
     /// Saved options anchored to this drive that are still ahead (travel-day "Next food options").
     private var aheadOnRoute: [Place] {
@@ -158,7 +170,7 @@ struct TransportCard: View {
                 Button("Food along the way", systemImage: "fork.knife") {
                     onFind(FinderRequest(
                         mode: .foodAlongRoute, title: leg.displayTitle, coordinate: start,
-                        destination: Coordinate(latitude: lat, longitude: lon), departAt: leg.departAt,
+                        destination: WeShouldGoMaps.Coordinate(latitude: lat, longitude: lon), departAt: leg.departAt,
                         timeZoneID: leg.departTimeZoneID, anchorTransportID: leg.id
                     ))
                 }
@@ -168,7 +180,7 @@ struct TransportCard: View {
                     if let airport = ReferenceData.airport(code) {
                         Button("Kid stuff near \(code)", systemImage: "figure.and.child.holdinghands") {
                             onFind(FinderRequest(
-                                mode: .kid, title: code, coordinate: Coordinate(latitude: airport.latitude, longitude: airport.longitude),
+                                mode: .kid, title: code, coordinate: WeShouldGoMaps.Coordinate(latitude: airport.latitude, longitude: airport.longitude),
                                 timeZoneID: airport.timeZoneID, anchorAirport: code
                             ))
                         }
@@ -321,11 +333,11 @@ struct LodgingCard: View {
             if let lat = stay.latitude, let lon = stay.longitude {
                 HStack(spacing: 12) {
                     Button("Kid stuff nearby", systemImage: "figure.and.child.holdinghands") {
-                        onFind(FinderRequest(mode: .kid, title: stay.name, coordinate: Coordinate(latitude: lat, longitude: lon),
+                        onFind(FinderRequest(mode: .kid, title: stay.name, coordinate: WeShouldGoMaps.Coordinate(latitude: lat, longitude: lon),
                                              timeZoneID: stay.timeZoneID, anchorLodgingID: stay.id))
                     }
                     Button("Food nearby", systemImage: "fork.knife") {
-                        onFind(FinderRequest(mode: .food, title: stay.name, coordinate: Coordinate(latitude: lat, longitude: lon),
+                        onFind(FinderRequest(mode: .food, title: stay.name, coordinate: WeShouldGoMaps.Coordinate(latitude: lat, longitude: lon),
                                              timeZoneID: stay.timeZoneID, anchorLodgingID: stay.id))
                     }
                 }
@@ -362,7 +374,7 @@ enum AttachmentFiles {
         let folder = FileManager.default.temporaryDirectory.appending(path: attachment.id.uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: attachment.fileName.isEmpty ? attachment.title : attachment.fileName)
-        if !FileManager.default.fileExists(atPath: url.path()) {
+        if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             try (attachment.data ?? Data()).write(to: url, options: .completeFileProtection)
         }
         return url

@@ -192,12 +192,13 @@ struct TripDetailView: View {
                 if !isReadOnly {
                     Button("Edit Trip", systemImage: "pencil") { model.isEditingTrip = true }
                 }
+                TripExportMenu(trip: trip, travelers: tripTravelers)
                 Button("Duplicate", systemImage: "plus.square.on.square") {
                     let copy = app.repository.duplicate(trip)
                     app.repository.trySave()
-                    app.selectedTripID = copy.id
+                    app.openTrip(copy.id)
                 }
-                if trip.status != .completed {
+                if trip.status != .completed, !isReadOnly {
                     Button("Mark Completed", systemImage: "flag.checkered") {
                         trip.status = .completed
                         app.repository.trySave()

@@ -98,6 +98,9 @@ struct TransportEditor: View {
             Section("Arrival") {
                 ZonedDatePicker(title: "Arrives", date: $leg.arriveAt, timeZoneID: $leg.arriveTimeZoneID,
                                 defaultDate: leg.departAt?.addingTimeInterval(3 * 3600) ?? .now)
+                if let depart = leg.departAt, let arrive = leg.arriveAt, arrive <= depart {
+                    DateWarning(text: "This arrives before it departs. Check the dates and time zones.")
+                }
             }
 
             if leg.kind == .drive {
@@ -147,10 +150,10 @@ struct TransportEditor: View {
                 TextField("Terminal", text: $leg.arriveTerminal)
             }
             TextField("Seats", text: $leg.seats)
-            ForEach($leg.connections, id: \.self) { $connection in
+            ForEach(leg.connections.indices, id: \.self) { index in
                 HStack {
-                    TextField("Connection (IATA)", text: $connection.airport)
-                    TextField("Terminal", text: $connection.terminal)
+                    TextField("Connection (IATA)", text: $leg.connections.element(index, \.airport, default: ""))
+                    TextField("Terminal", text: $leg.connections.element(index, \.terminal, default: ""))
                 }
             }
             .onDelete { leg.connections.remove(atOffsets: $0) }
@@ -256,6 +259,16 @@ struct TransportEditor: View {
     }
 }
 
+private struct DateWarning: View {
+    let text: LocalizedStringKey
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(.caption)
+            .foregroundStyle(.orange)
+    }
+}
+
 struct LodgingEditor: View {
     @Bindable var stay: Lodging
     let travelers: [Traveler]
@@ -294,6 +307,9 @@ struct LodgingEditor: View {
                         .environment(\.timeZone, stay.timeZone)
                 } else {
                     Button("Add check out") { stay.checkOut = stay.checkIn?.addingTimeInterval(3 * 24 * 3600) ?? .now }
+                }
+                if let checkIn = stay.checkIn, let checkOut = stay.checkOut, checkOut <= checkIn {
+                    DateWarning(text: "Check-out is before check-in.")
                 }
                 Toggle("Free cancellation deadline", isOn: Binding(
                     get: { stay.freeCancellationUntil != nil },

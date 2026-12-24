@@ -48,15 +48,18 @@ enum DriveLiveActivity {
 
     /// Starts automatically when the app is open around a drive leg's departure.
     static func autoStartIfDue(trips: [Trip], now: Date = .now) {
-        for leg in trips.flatMap(\.transports) where leg.kind == .drive {
+        let active = trips.filter { $0.status == .planning || $0.status == .booked }
+        for leg in active.flatMap(\.transports) where leg.kind == .drive {
             guard let depart = leg.departAt, abs(depart.timeIntervalSince(now)) < 30 * 60, !isRunning(for: leg) else { continue }
             start(for: leg)
         }
     }
 
-    static func endAll() async {
+    /// Clears drives that arrived a while ago, so they don't sit on the Lock Screen.
+    static func endFinished(now: Date = .now) async {
         for activity in Activity<DriveActivityAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .default)
+            guard let stale = activity.content.staleDate, stale < now else { continue }
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
 }

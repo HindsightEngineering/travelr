@@ -33,7 +33,10 @@ enum PlanBridge {
     /// "April 2027" → 4.
     static func month(in text: String) -> Int? {
         let lower = text.lowercased()
-        return Calendar(identifier: .gregorian).monthSymbols
+        var calendar = Calendar(identifier: .gregorian)
+        // Without a locale, the month names come back as "M01"… and nothing matches.
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        return calendar.monthSymbols
             .firstIndex { lower.contains($0.lowercased()) }
             .map { $0 + 1 }
     }
@@ -73,20 +76,27 @@ enum PlanBridge {
             itinerary: itinerary)
     }
 
-    /// Whether a planned trip already covers this destination, matched by
-    /// name against trip titles and destinations.
-    @MainActor
-    static func isPlanned(_ destination: Destination, in app: AppModel) -> Bool {
-        let name = normalized(destination.name)
-        guard !name.isEmpty else { return false }
-        let trips = (try? app.context.fetch(FetchDescriptor<Trip>())) ?? []
-        return trips.contains { trip in
-            trip.status != .cancelled
-                && (normalized(trip.title).contains(name) || normalized(trip.destinationName).contains(name))
+    /// Planned trips' names, read once per screen instead of once per row.
+    struct PlannedNames {
+        fileprivate var names: [String]
+
+        /// Whether a planned trip already covers this destination, matched
+        /// by name against trip titles and destinations.
+        func covers(_ destination: Destination) -> Bool {
+            let name = PlanBridge.normalized(destination.name)
+            return !name.isEmpty && names.contains { $0.contains(name) }
         }
     }
 
-    private static func normalized(_ text: String) -> String {
+    @MainActor
+    static func plannedNames(in app: AppModel) -> PlannedNames {
+        let trips = (try? app.context.fetch(FetchDescriptor<Trip>())) ?? []
+        return PlannedNames(names: trips
+            .filter { $0.status != .cancelled && !app.isPendingDeletion($0.id) }
+            .flatMap { [normalized($0.title), normalized($0.destinationName)] })
+    }
+
+    fileprivate static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .filter { $0.isLetter || $0.isNumber }
     }

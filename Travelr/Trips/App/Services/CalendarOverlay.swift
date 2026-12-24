@@ -19,6 +19,8 @@ struct PersonalEvent: Identifiable, Hashable {
 @Observable
 final class CalendarOverlay {
     static let calendarIDsKey = "device.overlayCalendarIDs"
+    /// Stored when every calendar is switched off (an empty choice means all of them).
+    static let noCalendars = "none"
     static let tripsKey = "device.overlayTripIDs"
 
     @ObservationIgnored let store = EKEventStore()

@@ -23,6 +23,17 @@ func fetchTrip(_ id: UUID, in context: ModelContext) -> Trip? {
     return try? context.fetch(descriptor).first
 }
 
+/// The zone's trip, or an empty stand-in when its record hasn't arrived yet. Every child edit bumps
+/// the trip, so in a large first sync the trip record often comes *after* its children; without the
+/// stand-in they'd be orphaned for good. Its old timestamp lets the real record win the merge.
+func fetchOrStubTrip(_ id: UUID, in context: ModelContext) -> Trip {
+    if let trip = fetchTrip(id, in: context) { return trip }
+    let trip = Trip(syncID: id)
+    trip.modifiedAt = StableID.seededAt
+    context.insert(trip)
+    return trip
+}
+
 // MARK: - Models
 
 extension Trip: SyncMappable {
@@ -82,7 +93,7 @@ extension Transport: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -108,7 +119,7 @@ extension Lodging: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -137,7 +148,7 @@ extension Place: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -161,7 +172,7 @@ extension ItineraryItem: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -179,7 +190,7 @@ extension PackingList: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -211,7 +222,15 @@ extension PackingItem: SyncMappable {
         guard let raw = fields["listID"] as? String, let listID = UUID(uuidString: raw), list?.id != listID else { return }
         var descriptor = FetchDescriptor<PackingList>(predicate: #Predicate { $0.id == listID })
         descriptor.fetchLimit = 1
-        list = try? context.fetch(descriptor).first
+        if let found = try? context.fetch(descriptor).first {
+            list = found
+        } else {
+            let stub = PackingList(syncID: listID)
+            stub.modifiedAt = StableID.seededAt
+            context.insert(stub)
+            stub.link(zone: zone, fields: [:], context: context)
+            list = stub
+        }
     }
 }
 
@@ -230,7 +249,7 @@ extension Attachment: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -245,7 +264,7 @@ extension Note: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 
@@ -266,7 +285,7 @@ extension Reminder: SyncMappable {
     }
 
     public func link(zone: SyncZone, fields: [String: NSObject], context: ModelContext) {
-        if case .trip(let id) = zone, trip?.id != id { trip = fetchTrip(id, in: context) }
+        if case .trip(let id) = zone, trip?.id != id { trip = fetchOrStubTrip(id, in: context) }
     }
 }
 

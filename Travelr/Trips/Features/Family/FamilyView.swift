@@ -8,6 +8,7 @@ struct FamilyView: View {
     @Query(sort: [SortDescriptor(\Traveler.sortOrder), SortDescriptor(\Traveler.createdAt)]) private var travelers: [Traveler]
     @Query(sort: [SortDescriptor(\PackingTemplate.sortOrder), SortDescriptor(\PackingTemplate.name)]) private var templates: [PackingTemplate]
     @AppStorage(DeviceSettingsKey.meTravelerID) private var meStorage = ""
+    @State private var travelerToDelete: Traveler?
 
     var body: some View {
         NavigationStack {
@@ -21,8 +22,7 @@ struct FamilyView: View {
                         }
                     }
                     .onDelete { offsets in
-                        offsets.map { travelers[$0] }.forEach(app.context.delete)
-                        app.repository.trySave()
+                        travelerToDelete = offsets.first.map { travelers[$0] }
                     }
                     .onMove { offsets, destination in
                         var ordered = travelers
@@ -78,6 +78,21 @@ struct FamilyView: View {
                 }
             }
             .navigationTitle("Family")
+            .confirmationDialog(
+                "Remove \(travelerToDelete?.name ?? "")?",
+                isPresented: Binding(get: { travelerToDelete != nil }, set: { if !$0 { travelerToDelete = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Remove from Family", role: .destructive) {
+                    guard let traveler = travelerToDelete else { return }
+                    travelerToDelete = nil
+                    if meStorage == traveler.id.uuidString { meStorage = "" }
+                    app.repository.deleteTraveler(traveler)
+                    app.repository.trySave()
+                }
+            } message: {
+                Text("This also deletes their passport, Global Entry and loyalty details, and takes them off every trip.")
+            }
             .toolbar {
                 #if os(iOS)
                 EditButton()
@@ -179,14 +194,8 @@ struct TravelerEditor: View {
         Section {
             ForEach(traveler.napWindows.indices, id: \.self) { index in
                 HStack {
-                    clock("Nap starts", minutes: Binding(
-                        get: { traveler.napWindows[index].startMinutes },
-                        set: { traveler.napWindows[index].startMinutes = $0 }
-                    ))
-                    clock("ends", minutes: Binding(
-                        get: { traveler.napWindows[index].endMinutes },
-                        set: { traveler.napWindows[index].endMinutes = $0 }
-                    ))
+                    clock("Nap starts", minutes: $traveler.napWindows.element(index, \.startMinutes, default: 0))
+                    clock("ends", minutes: $traveler.napWindows.element(index, \.endMinutes, default: 0))
                 }
             }
             .onDelete { traveler.napWindows.remove(atOffsets: $0) }
@@ -241,15 +250,16 @@ struct TemplateEditor: View {
                 }
             }
             Section("Items") {
-                ForEach($template.items, id: \.self) { $item in
+                ForEach(template.items.indices, id: \.self) { index in
+                    let quantity = $template.items.element(index, \.quantity, default: 1)
                     VStack(alignment: .leading) {
-                        TextField("Item", text: $item.name)
+                        TextField("Item", text: $template.items.element(index, \.name, default: ""))
                         HStack {
-                            TextField("Category", text: $item.category)
+                            TextField("Category", text: $template.items.element(index, \.category, default: ""))
                                 .font(.caption)
-                            Stepper("×\(item.quantity)", value: $item.quantity, in: 1...99)
+                            Stepper("×\(quantity.wrappedValue)", value: quantity, in: 1...99)
                                 .fixedSize()
-                            Picker("Scale", selection: $item.scale) {
+                            Picker("Scale", selection: $template.items.element(index, \.scale, default: .fixed)) {
                                 Text("Fixed").tag(PackingScale.fixed)
                                 Text("Per day").tag(PackingScale.perDay)
                                 Text("Per night").tag(PackingScale.perNight)

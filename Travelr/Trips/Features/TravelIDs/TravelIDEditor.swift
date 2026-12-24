@@ -151,7 +151,7 @@ private struct LoyaltyEditor: View {
                     .textContentType(.URL)
                     .autocorrectionDisabled()
             } footer: {
-                Text("We Should Go never stores passwords. Use the Passwords app to sign in.")
+                Text("Travelr never stores passwords. Use the Passwords app to sign in.")
             }
         }
         .navigationTitle(account.provider.isEmpty ? String(localized: "Loyalty account") : account.provider)

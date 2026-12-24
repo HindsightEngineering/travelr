@@ -15,13 +15,13 @@ struct AppLogo: View {
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
                 .accessibilityHidden(true)
             if showsWordmark {
-                Text("We Should Go")
+                Text("Travelr")
                     .font(.title2.weight(.bold))
                     .fontDesign(.rounded)
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("We Should Go")
+        .accessibilityLabel("Travelr")
     }
 }
 

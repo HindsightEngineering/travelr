@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import UniformTypeIdentifiers
 
 /// Drives folder imports for the whole app: finds new files, asks (or
 /// imports straight away when auto-import is on), and saves the ideas
@@ -13,6 +15,8 @@ final class TripImportCoordinator {
     var status: String?
     /// Shown in an alert once an import finishes with problems.
     var lastError: String?
+    /// What a one-off import (photo, file, paste) added.
+    var lastResult: String?
 
     func checkFolder(context: ModelContext) async {
         guard TripFolder.isConfigured, !isImporting, pendingBatch == nil else { return }
@@ -69,14 +73,76 @@ final class TripImportCoordinator {
         }
     }
 
+    // MARK: One-off imports
+
+    /// What `fileImporter` offers: the same kinds of file the trip folder reads.
+    static let fileTypes: [UTType] = [.pdf, .image, .commaSeparatedText, .tabSeparatedText]
+        + [UTType(filenameExtension: "xlsx")].compactMap { $0 }
+
+    func importPicked(_ urls: [URL], context: ModelContext) async {
+        await importEach(urls, context: context, name: \.lastPathComponent) { url in
+            guard let kind = TripFolder.fileKind(ofFileNamed: url.lastPathComponent) else { throw TripImportError.nothingFound }
+            // Files picked outside the app's folder are only readable between these two calls.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return try await TripImportManager.importFile(at: url, kind: kind)
+        }
+    }
+
+    func importPhotos(_ photos: [PhotosPickerItem], context: ModelContext) async {
+        await importEach(photos, context: context, name: { _ in String(localized: "Photo") }) { photo in
+            guard let data = try await photo.loadTransferable(type: Data.self) else { throw TripImportError.unreadableImage }
+            return try await TripImportManager.importPhoto(data: data, fallbackName: String(localized: "Photo idea"))
+        }
+    }
+
+    func importText(_ text: String, context: ModelContext) async {
+        await importEach([text], context: context, name: { _ in String(localized: "Pasted list") }) {
+            try await TripImportManager.importText($0)
+        }
+    }
+
+    private func importEach<Item>(_ items: [Item], context: ModelContext, name: (Item) -> String,
+                                  read: (Item) async throws -> [ImportedIdea]) async {
+        guard !items.isEmpty, !isImporting else { return }
+        isImporting = true
+        defer { isImporting = false; status = nil }
+
+        var added = 0, skipped = 0
+        var failures: [String] = []
+        for (index, item) in items.enumerated() {
+            status = items.count == 1 ? "Importing…" : "Importing \(index + 1) of \(items.count)…"
+            do {
+                for idea in try await read(item) {
+                    if await insertOrSkip(idea, sourceFile: name(item), context: context) { added += 1 } else { skipped += 1 }
+                }
+            } catch {
+                failures.append("\(name(item)): \(error.localizedDescription)")
+            }
+        }
+        try? context.save()
+        if failures.isEmpty {
+            lastResult = Self.summary(added: added, skipped: skipped)
+        } else {
+            lastError = failures.joined(separator: "\n")
+        }
+    }
+
+    static func summary(added: Int, skipped: Int) -> String {
+        let new = added == 1 ? "1 idea added." : "\(added) ideas added."
+        guard skipped > 0 else { return new }
+        return new + (skipped == 1 ? " 1 was already on your list." : " \(skipped) were already on your list.")
+    }
+
     /// Skips an idea whose name and region already exist, so re-saving a
     /// spreadsheet or re-importing the folder never duplicates trips.
+    @discardableResult
     private func insertOrSkip(_ idea: ImportedIdea, sourceFile: String,
-                              context: ModelContext) async {
+                              context: ModelContext) async -> Bool {
         let key = TripIdea.dedupKey(name: idea.destination.name,
                                     region: idea.destination.region)
         let existing = FetchDescriptor<TripIdea>(predicate: #Predicate { $0.dedupKey == key })
-        guard (try? context.fetchCount(existing)) == 0 else { return }
+        guard (try? context.fetchCount(existing)) == 0 else { return false }
 
         var destination = idea.destination
         if destination.coordinate == nil {
@@ -89,6 +155,7 @@ final class TripImportCoordinator {
                              needsReview: idea.needsReview)
         if !idea.importNote.isEmpty { saved.notes = idea.importNote }
         context.insert(saved)
+        return true
     }
 }
 
@@ -125,6 +192,14 @@ private struct TripImportUI: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(importer.lastError ?? "")
+            }
+            .alert("Import Finished",
+                   isPresented: Binding(
+                    get: { isActive && importer.lastResult != nil },
+                    set: { if !$0 { importer.lastResult = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(importer.lastResult ?? "")
             }
             .safeAreaInset(edge: .bottom) {
                 if isActive, let status = importer.status {

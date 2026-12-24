@@ -16,6 +16,8 @@ public struct TripDescription: Sendable, Equatable {
     public var nights: Int?
     /// e.g. "Presidents Day weekend", "March"
     public var targetWindow: String?
+    /// First of the month when the person named one ("in March"), for suggesting dates inside it.
+    public var targetMonth: LocalDate?
     public var travelerNames: [String] = []
     public var mode: TravelMode?
     public var tags: [String] = []
@@ -37,8 +39,8 @@ public enum TripDescriptionParser {
         rules.title = model.title ?? rules.title
         rules.destination = model.destination ?? rules.destination
         if rules.start == nil, let start = model.startDate.flatMap(parseISO) { rules.start = start }
-        if rules.end == nil, let end = model.endDate.flatMap(parseISO) { rules.end = end }
-        rules.nights = rules.nights ?? model.nights
+        if rules.end == nil, let end = model.endDate.flatMap(parseISO), end >= rules.start ?? end { rules.end = end }
+        rules.nights = rules.nights ?? model.nights.flatMap { (0...60).contains($0) ? $0 : nil }
         rules.mode = rules.mode ?? model.travelMode.flatMap(TravelMode.init(rawValue:))
         let known = Set(travelerNames.map { $0.lowercased() })
         rules.travelerNames = Array(Set(rules.travelerNames + model.travelerNames.filter { known.contains($0.lowercased()) })).sorted()
@@ -81,8 +83,8 @@ public enum TripDescriptionParser {
     static let numberWords = ["one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "a": 1]
 
     static let tagKeywords: [(String, [String])] = [
-        ("snow", ["snow", "ski", "skiing", "snowboard", "sled"]),
-        ("beach", ["beach", "ocean", "surf", "snorkel"]),
+        ("snow", ["snow", "snowy", "ski", "skiing", "snowboard", "snowboarding", "sled", "sledding"]),
+        ("beach", ["beach", "beaches", "ocean", "surf", "surfing", "snorkel", "snorkeling"]),
         ("hiking", ["hike", "hiking", "trail", "trek"]),
         ("camping", ["camp", "camping", "campsite", "rv"]),
         ("theme park", ["disney", "disneyland", "legoland", "theme park", "universal"]),
@@ -95,10 +97,14 @@ public enum TripDescriptionParser {
         let lower = text.lowercased()
 
         // Travel mode
-        if lower.range(of: #"\b(drive|driving|road ?trip|car)\b"#, options: .regularExpression) != nil {
+        // "car-free" and "without a car" describe the place, and "fly, then rent a car" is a flight.
+        func mentions(_ pattern: String) -> Bool { lower.range(of: pattern, options: .regularExpression) != nil }
+        if mentions(#"\b(drive|road ?trip)\b|(?<!no )(?<!without )\bdriving\b"#) {
             result.mode = .drive
-        } else if lower.range(of: #"\b(fly|flying|flight|flights|plane|nonstop|direct flight)\b"#, options: .regularExpression) != nil {
+        } else if mentions(#"\b(fly|flying|flight|flights|plane|nonstop)\b"#) {
             result.mode = .fly
+        } else if mentions(#"(?<!no )(?<!without a )(?<!without )\bcar\b(?![ -]?free)"#) {
+            result.mode = .drive
         }
 
         // Departure airports: "from SAN", "out of LAX or SNA"
@@ -109,14 +115,18 @@ public enum TripDescriptionParser {
         }
 
         // Nights / days
-        if let match = lower.firstMatch(of: #/(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a)[ -]+nights?/#) {
+        if let match = lower.firstMatch(of: #/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a)[ -]+nights?\b/#) {
             result.nights = Int(match.1) ?? numberWords[String(match.1)]
-        } else if let match = lower.firstMatch(of: #/(\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+days?/#),
+        } else if let match = lower.firstMatch(of: #/\b(\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+days?\b/#),
                   let days = Int(match.1) ?? numberWords[String(match.1)] {
             result.nights = max(0, days - 1)
-        } else if lower.contains("week") && !lower.contains("weekend") && lower.contains("a week") {
-            result.nights = 7
+        } else if let match = lower.firstMatch(of: #/\b(\d+|one|two|three|four|a)[ -]+weeks?\b/#),
+                  let weeks = Int(match.1) ?? numberWords[String(match.1)] {
+            result.nights = weeks * 7
+        } else if lower.contains("long weekend") {
+            result.nights = 3
         }
+        if let nights = result.nights, nights > 60 { result.nights = nil }
 
         // Explicit dates (NSDataDetector understands "Feb 13", "March 3–5", "next Friday")
         // Month names are matched in English (descriptions are parsed in English for now).
@@ -130,38 +140,51 @@ public enum TripDescriptionParser {
                 // "April, 5 nights" — the number belongs to the duration, not the date.
                 let after = text[range.upperBound...].lowercased().trimmingCharacters(in: .whitespaces)
                 if after.hasPrefix("night") || after.hasPrefix("day") || after.hasPrefix("-night") { return false }
+                // "this weekend" is handled below, Friday to Sunday.
+                if phrase.contains("weekend"), !phrase.contains(where: \.isNumber) { return false }
                 return phrase.contains(where: \.isNumber) || ["today", "tomorrow", "next", "this"].contains { phrase.contains($0) }
             }
-            let dates = matches.compactMap(\.date).map { LocalDate($0, in: .current) }
+            var dates = matches.compactMap(\.date).map { LocalDate($0, in: .current) }
+            // "Feb 13" said in December means the coming February.
+            if let first = dates.first, first < today, lower.firstMatch(of: #/\b20\d\d\b/#) == nil {
+                dates = dates.map { LocalDate(year: $0.year + 1, month: $0.month, day: $0.day) }
+            }
             if let first = dates.first {
                 result.start = first
                 if dates.count > 1, let last = dates.last, last > first { result.end = last }
                 if let duration = matches.first?.duration, duration > 86_400 {
-                    result.end = LocalDate(first.date(atMinutes: 0, in: .current).addingTimeInterval(duration), in: .current)
+                    result.end = first.adding(days: Int((duration / 86_400).rounded()))
                 }
             }
         }
 
-        // Weekends: "this weekend", "next weekend", "the weekend of Feb 13"
-        if lower.contains("weekend") {
-            let anchor = result.start ?? (lower.contains("next weekend") ? today.adding(days: 7) : today)
-            let friday = nextFriday(onOrAfter: anchor, calendar: calendar)
-            if result.start == nil || lower.contains("weekend of") {
+        // Holiday weekends, then "this weekend", "next weekend", "the weekend of Feb 13"
+        let statedYear = lower.firstMatch(of: #/\b(20\d\d)\b/#).flatMap { Int($0.1) }
+        let monthIndex = namedMonth(in: text, calendar: calendar)
+        if let holiday = USHoliday.mentioned(in: lower), result.start == nil {
+            let weekend = holiday.weekend(year: statedYear, onOrAfter: today)
+            result.start = weekend.start
+            result.end = weekend.start.adding(days: result.nights ?? weekend.start.days(until: weekend.end))
+            result.targetWindow = "\(holiday.name) weekend"
+        } else if lower.contains("weekend") {
+            if let start = result.start, lower.contains("weekend of") {
+                let friday = weekendFriday(containing: start, calendar: calendar)
                 result.start = friday
                 result.end = friday.adding(days: result.nights ?? 2)
-            }
-            if let match = lower.firstMatch(of: #/([a-z]+ day) weekend/#) {
-                result.targetWindow = "\(match.1.capitalized) weekend"
+            } else if result.start == nil, monthIndex == nil,
+                      lower.contains("this weekend") || lower.contains("next weekend") {
+                let friday = weekendFriday(containing: today, calendar: calendar)
+                    .adding(days: lower.contains("next weekend") ? 7 : 0)
+                result.start = max(friday, today)
+                result.end = max(friday.adding(days: result.nights ?? 2), max(friday, today))
             }
         }
 
         // A month on its own ("in March") becomes a target window, not firm dates.
-        if result.start == nil {
-            let months = calendar.monthSymbols.map { $0.lowercased() }
-            if let index = months.firstIndex(where: { lower.contains($0) }) {
-                let year = index + 1 >= today.month ? today.year : today.year + 1
-                result.targetWindow = "\(calendar.monthSymbols[index]) \(year)"
-            }
+        if result.start == nil, let index = monthIndex {
+            let year = statedYear ?? (index + 1 >= today.month ? today.year : today.year + 1)
+            result.targetWindow = "\(calendar.monthSymbols[index]) \(year)"
+            result.targetMonth = LocalDate(year: year, month: index + 1, day: 1)
         }
         if let start = result.start, result.end == nil, let nights = result.nights {
             result.end = start.adding(days: nights)
@@ -173,7 +196,7 @@ public enum TripDescriptionParser {
         }
 
         // Tags
-        result.tags = tagKeywords.filter { _, words in words.contains { lower.contains($0) } }.map(\.0)
+        result.tags = tagKeywords.filter { _, words in words.contains { mentions("\\b\($0)s?\\b") } }.map(\.0)
 
         // Destination: capitalized words after to / in / at / visit
         if let match = text.firstMatch(of: #/(?:\bto|\bin|\bat|\bvisit|\bvisiting|\bsee)\s+((?:[A-Z][\w'’.-]*)(?:\s+(?:[A-Z][\w'’.-]*|de|del|la|of))*(?:,\s*[A-Z]{2})?)/#) {
@@ -195,9 +218,28 @@ public enum TripDescriptionParser {
         return day.adding(days: offset)
     }
 
+    /// The Friday that starts the weekend `day` falls in, or the coming one from a weekday.
+    public static func weekendFriday(containing day: LocalDate, calendar: Calendar) -> LocalDate {
+        let coming = nextFriday(onOrAfter: day, calendar: calendar)
+        // From a Saturday the coming Friday is 6 days off, from a Sunday 5: that weekend has begun.
+        return day.days(until: coming) >= 5 ? coming.adding(days: -7) : coming
+    }
+
+    /// Index of a month named as a whole word. "may" and "march" are also verbs, so in lower case
+    /// they count only after a word like "in" or "early".
+    static func namedMonth(in text: String, calendar: Calendar) -> Int? {
+        calendar.monthSymbols.firstIndex { name in
+            if text.range(of: "\\b\(name)\\b", options: .regularExpression) != nil { return true }
+            let lead = ["May", "March"].contains(name) ? "\\b(in|for|during|early|mid|late|next)[ -]" : "\\b"
+            return text.lowercased().range(of: "\(lead)\(name.lowercased())\\b", options: .regularExpression) != nil
+        }
+    }
+
     static func parseISO(_ string: String) -> LocalDate? {
         let parts = string.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
-        return LocalDate(year: parts[0], month: parts[1], day: parts[2])
+        let date = LocalDate(year: parts[0], month: parts[1], day: parts[2])
+        // Models sometimes return dates that don't exist; those shift when normalized.
+        return LocalDate(floating: date.floatingDate) == date ? date : nil
     }
 }

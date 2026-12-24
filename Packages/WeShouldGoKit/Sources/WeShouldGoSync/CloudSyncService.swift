@@ -119,6 +119,26 @@ public final class CloudSyncService: SyncService {
         }
     }
 
+    /// Queues every record in a zone this person owns. Unchanged records are a no-op on the server.
+    private func enqueueAllLocalRecords() {
+        guard let engine = privateEngine else { return }
+        var zones = Set<String>()
+        for type in SyncRegistry.all {
+            for model in type.fetchAll(context) {
+                guard let zone = model.syncZone else { continue }
+                let info = meta.zone(zone.zoneName)
+                guard info?.isOwnedByMe ?? true else { continue }
+                if zones.insert(zone.zoneName).inserted {
+                    ensureZone(zone.zoneName)
+                    engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneName: zone.zoneName))])
+                }
+                let recordID = RecordMapper.recordID(model.id, zone: zone)
+                meta.setPendingType(type.recordType, for: recordID)
+                engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
+            }
+        }
+    }
+
     // MARK: State persistence
 
     private func stateURL(_ name: String) -> URL { folder.appending(path: "\(name).syncstate") }
@@ -321,6 +341,11 @@ public final class CloudSyncService: SyncService {
             switch change.changeType {
             case .signOut:
                 status = SyncStatus(state: .error(String(localized: "Signed out of iCloud — changes stay on this device.")))
+            case .signIn:
+                // The engine starts empty for a newly signed-in account, so queue what's already
+                // here (trips made before signing in, or before iCloud was available).
+                enqueueAllLocalRecords()
+                status = SyncStatus(state: .idle, lastSync: status.lastSync)
             case .switchAccounts:
                 // Different iCloud account: forget sync bookkeeping; local data stays on this device.
                 meta.reset()
@@ -398,7 +423,10 @@ public final class CloudSyncService: SyncService {
         let pending = engine.state.pendingRecordZoneChanges.filter { scope.contains($0) }
         guard !pending.isEmpty else { return nil }
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: pending) { recordID in
-            await self.recordToSend(recordID)
+            if let record = await self.recordToSend(recordID) { return record }
+            // Deleted since it was queued. Drop it, or the engine keeps asking for it.
+            engine.state.remove(pendingRecordZoneChanges: [.saveRecord(recordID)])
+            return nil
         }
     }
 }

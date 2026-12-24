@@ -173,4 +173,40 @@ struct RecordMapperTests {
         #expect(SyncZone(zoneName: "trip-\(id)") == nil)
         #expect(SyncZone(zoneName: "com.apple.coredata.cloudkit.zone") == nil)
     }
+
+    @Test("Children that arrive before their trip wait on a stand-in, and the real trip then fills it")
+    func childrenBeforeTrip() throws {
+        let (container, models) = try populated()
+        let trip = try #require(models.first { $0 is Trip } as? Trip)
+        let leg = try #require(models.first { $0 is Transport } as? Transport)
+        let item = try #require(models.first { $0 is PackingItem } as? PackingItem)
+        let zone = SyncZone.trip(trip.id)
+        let target = try WeShouldGoSchema.makeContainer(inMemory: true)
+
+        func receive(_ model: any SyncMappable) throws -> any SyncMappable {
+            let record = RecordMapper.record(for: model, recordID: RecordMapper.recordID(model.id, zone: zone), base: nil)
+            let type = try #require(SyncRegistry.type(named: record.recordType))
+            let local: any SyncMappable
+            if let existing = type.fetch(model.id, target.mainContext) {
+                local = existing
+                #expect(!RecordMapper.merge(server: record, into: local, cached: nil), "the stand-in must never win")
+            } else {
+                local = type.make(model.id, target.mainContext)
+                RecordMapper.apply(record, to: local)
+            }
+            local.link(zone: zone, fields: RecordMapper.values(of: record, type: local), context: target.mainContext)
+            return local
+        }
+        _ = try receive(item)
+        _ = try receive(leg)
+        _ = try receive(trip)
+        _ = try receive(try #require(models.first { $0 is PackingList }))
+
+        let trips = try target.mainContext.fetch(FetchDescriptor<Trip>())
+        #expect(trips.map(\.title) == ["Maui"])
+        #expect(trips.first?.transports.map(\.flightNumber) == ["AS 819"])
+        #expect(trips.first?.packingLists.map(\.name) == ["Family"])
+        #expect(trips.first?.packingLists.first?.items.map(\.name) == ["Sunscreen"])
+        _ = container
+    }
 }

@@ -158,6 +158,15 @@ struct OverviewStrip: View {
             ))
         }
 
+        let costs = trip.bookedCosts
+        if !costs.isEmpty {
+            facts.append(Fact(
+                id: "cost", title: String(localized: "Booked so far"),
+                value: costs.map { $0.total.formatted(.currency(code: $0.currencyCode).precision(.fractionLength(0))) }.joined(separator: " + "),
+                symbol: "creditcard"
+            ))
+        }
+
         let warnings = AssignmentChecker.warnings(
             entries: trip.allTimelineEntries(), travelers: travelers.map(\.info),
             tripTravelerIDs: trip.travelerIDs, napTimeZoneID: trip.timeZoneID

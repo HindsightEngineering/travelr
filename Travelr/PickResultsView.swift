@@ -17,6 +17,7 @@ struct ResultsView: View {
 
     var body: some View {
         let savedKeys = Set(ideas.map(\.dedupKey))
+        let planned = PlanBridge.plannedNames(in: app)
         let topScore = max(results.matches.first?.score ?? 1, 1)
 
         List {
@@ -27,7 +28,7 @@ struct ResultsView: View {
                             item: item,
                             party: party,
                             topScore: topScore,
-                            isPlanned: PlanBridge.isPlanned(item.destination, in: app),
+                            isPlanned: planned.covers(item.destination),
                             canSave: pool == .curated,
                             isSaved: savedKeys.contains(TripIdea.dedupKey(name: item.destination.name,
                                                                           region: item.destination.region)),

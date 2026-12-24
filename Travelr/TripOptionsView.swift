@@ -34,6 +34,7 @@ struct TripOptionsView: View {
     private var engine: PlannerEngine { PlannerEngine(rawValue: engineRaw) ?? .onDevice }
 
     var body: some View {
+        let planned = PlanBridge.plannedNames(in: app)
         List {
             Section("You asked for") {
                 Text(notes)
@@ -68,7 +69,7 @@ struct TripOptionsView: View {
             if !options.isEmpty {
                 Section {
                     ForEach(options) { option in
-                        optionRow(option)
+                        optionRow(option, planned: planned)
                     }
                 } header: {
                     Text("\(options.count) options")
@@ -117,7 +118,7 @@ struct TripOptionsView: View {
 
     // MARK: Row
 
-    private func optionRow(_ option: TripPlan) -> some View {
+    private func optionRow(_ option: TripPlan, planned: PlanBridge.PlannedNames) -> some View {
         let existing = existingIdea(for: option)
         let savedIdea = saved[option.id] ?? existing
         let isSelected = selected.contains(option.id)
@@ -188,7 +189,7 @@ struct TripOptionsView: View {
                     Spacer()
                 }
                 Spacer()
-                if PlanBridge.isPlanned(dest, in: app) {
+                if planned.covers(dest) {
                     Label("In your plan", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {

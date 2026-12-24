@@ -57,4 +57,41 @@ struct TripDescriptionTests {
         let trip = parse("somewhere warm")
         #expect(trip.destination == nil && trip.start == nil && trip.mode == nil && trip.nights == nil)
     }
+
+    @Test("\"Car-free\" describes the beach, not the way there")
+    func carFree() {
+        #expect(parse("flight to a warm car-free beach").mode == .fly)
+        #expect(parse("somewhere warm and car-free").mode == nil)
+        #expect(parse("fly to Denver and rent a car").mode == .fly)
+        #expect(parse("take the car to the desert").mode == .drive)
+    }
+
+    @Test("Holiday weekends land on the holiday, not the coming weekend")
+    func holidays() {
+        let presidents = parse("Presidents Day weekend in Mammoth")
+        #expect(presidents.start == LocalDate(year: 2027, month: 2, day: 12))
+        #expect(presidents.end == LocalDate(year: 2027, month: 2, day: 15))
+        #expect(presidents.targetWindow == "Presidents Day weekend")
+        #expect(parse("memorial day weekend camping").start == LocalDate(year: 2027, month: 5, day: 28))
+        #expect(parse("Thanksgiving weekend").start == LocalDate(year: 2027, month: 11, day: 25))
+        #expect(parse("Labor Day weekend 2028").end == LocalDate(year: 2028, month: 9, day: 4))
+    }
+
+    @Test("The weekend of a Saturday is that weekend")
+    func weekendOfSaturday() {
+        // Feb 13, 2027 is a Saturday.
+        let trip = parse("Big Bear the weekend of Feb 13")
+        #expect(trip.start == LocalDate(year: 2027, month: 2, day: 12))
+        #expect(trip.end == LocalDate(year: 2027, month: 2, day: 14))
+    }
+
+    @Test("Weeks, long weekends, and words that only look like months or tags")
+    func durationsAndFalseFriends() {
+        #expect(parse("two weeks in Portugal").nights == 14)
+        #expect(parse("a long weekend in Tahoe").nights == 3)
+        #expect(parse("we may go somewhere").targetWindow == nil)
+        #expect(parse("somewhere warm in may").targetMonth == LocalDate(year: 2027, month: 5, day: 1))
+        #expect(parse("a harvest dinner").tags.isEmpty)
+        #expect(TripDescriptionParser.parseISO("2027-02-30") == nil)
+    }
 }

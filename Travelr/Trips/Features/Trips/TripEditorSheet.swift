@@ -1,3 +1,4 @@
+import CoreLocation
 import MapKit
 import PhotosUI
 import SwiftData
@@ -121,6 +122,8 @@ struct TripEditorSheet: View {
     @State private var isShowingNonstop = false
     /// Kept after load so save can add the booking reminder.
     @State private var prefill: TripPrefill?
+    /// Days the start moved, while asking whether the bookings move too.
+    @State private var pendingMove: Int?
 
     private var isNew: Bool { trip == nil }
     private var home: HouseholdSettings { app.repository.householdSettings() }
@@ -250,6 +253,17 @@ struct TripEditorSheet: View {
                 }
             }
             .onAppear(perform: load)
+            .confirmationDialog(
+                "Move the bookings too?",
+                isPresented: Binding(get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingMove
+            ) { days in
+                Button("Move Them \(abs(days)) Day\(abs(days) == 1 ? "" : "s") \(days > 0 ? "Later" : "Earlier")") { commit(movingBookingsBy: days) }
+                Button("Keep Their Dates") { commit(movingBookingsBy: 0) }
+            } message: { _ in
+                Text("\(trip?.datedBookingCount ?? 0) flights, drives or stays have their own dates. Keep them if they're already booked for those days.")
+            }
             .onChange(of: photoItem) { _, item in
                 Task { await loadPhoto(item) }
             }
@@ -311,14 +325,13 @@ struct TripEditorSheet: View {
                 }
             } else if draft.mode == .fly {
                 HStack {
-                    TextField("From airports (e.g. SAN, LAX)", text: Binding(
-                        get: { draft.departureAirports.joined(separator: ", ") },
+                    AirportCodesField(title: "From airports (e.g. SAN, LAX)", codes: Binding(
+                        get: { draft.departureAirports },
                         set: {
-                            draft.departureAirports = $0.uppercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                            draft.departureAirports = $0
                             draft.suggested.remove(.airports)
                         }
                     ))
-                    .autocorrectionDisabled()
                     SuggestedBadge(isShown: draft.suggested.contains(.airports))
                 }
             }
@@ -341,7 +354,8 @@ struct TripEditorSheet: View {
         guard draft.mode == .drive, let lat = draft.destinationLatitude, let lon = draft.destinationLongitude,
               let homeLat = home.homeLatitude, let homeLon = home.homeLongitude else { return }
         driveEstimate = try? await DriveTimeService.eta(
-            from: Coordinate(latitude: homeLat, longitude: homeLon), to: Coordinate(latitude: lat, longitude: lon)
+            from: WeShouldGoMaps.Coordinate(latitude: homeLat, longitude: homeLon),
+            to: WeShouldGoMaps.Coordinate(latitude: lat, longitude: lon)
         )
     }
 
@@ -388,8 +402,9 @@ struct TripEditorSheet: View {
             suggested.insert(.title)
         }
         if parsed.start == nil {
-            // Next weekend at least three weeks out, matching the nights if given.
-            let friday = TripDescriptionParser.nextFriday(onOrAfter: today.adding(days: 21), calendar: Calendar(identifier: .gregorian))
+            // The first weekend of the month they named, else one at least three weeks out.
+            let earliest = parsed.targetMonth.map { max($0, today.adding(days: 1)) } ?? today.adding(days: 21)
+            let friday = TripDescriptionParser.nextFriday(onOrAfter: earliest, calendar: Calendar(identifier: .gregorian))
             draft.hasDates = true
             draft.start = friday
             draft.end = friday.adding(days: parsed.nights ?? 2)
@@ -493,22 +508,34 @@ struct TripEditorSheet: View {
     private func tracked(_ keyPath: WritableKeyPath<TripDraft, String>, _ field: DraftField) -> Binding<String> {
         let value = $draft[dynamicMember: keyPath]
         let marks = $draft.suggested
+        let latitude = $draft.destinationLatitude, longitude = $draft.destinationLongitude
         return Binding(
             get: { value.wrappedValue },
             set: { newValue in
-                if newValue != value.wrappedValue { marks.wrappedValue.remove(field) }
+                let changed = newValue != value.wrappedValue
+                if changed { marks.wrappedValue.remove(field) }
                 value.wrappedValue = newValue
+                if changed, field == .destination {
+                    // The pin belonged to the old name; saving looks the new one up.
+                    latitude.wrappedValue = nil
+                    longitude.wrappedValue = nil
+                }
             }
         )
     }
 
     private func floating(_ keyPath: WritableKeyPath<TripDraft, LocalDate>) -> Binding<Date> {
         let day = $draft[dynamicMember: keyPath]
+        let end = $draft.end
         let marks = $draft.suggested
+        let isStart = keyPath == \TripDraft.start
         return Binding(
             get: { day.wrappedValue.floatingDate },
             set: {
-                day.wrappedValue = LocalDate(floating: $0)
+                let picked = LocalDate(floating: $0)
+                // Moving the start keeps the trip's length.
+                if isStart { end.wrappedValue = end.wrappedValue.adding(days: day.wrappedValue.days(until: picked)) }
+                day.wrappedValue = picked
                 marks.wrappedValue.remove(.dates)
             }
         )
@@ -546,10 +573,18 @@ struct TripEditorSheet: View {
                     draft.suggested.insert(.travelers)
                 }
                 if prefill.latitude == nil || prefill.timeZoneID == nil {
-                    // Place it on the map and pick up its time zone.
+                    // Place it on the map and pick up its time zone. Coordinates that came with
+                    // the pick are kept: a name search can land on a different place.
                     let query = prefill.destination
                     Task {
-                        if let result = await firstPlace(query) { setDestination(result, suggested: true) }
+                        guard let result = await firstPlace(query) else { return }
+                        if let lat = draft.destinationLatitude, let lon = draft.destinationLongitude {
+                            let distance = CLLocation(latitude: lat, longitude: lon)
+                                .distance(from: CLLocation(latitude: result.latitude, longitude: result.longitude))
+                            if distance < 300_000, let zone = result.timeZoneID { draft.timeZoneID = zone }
+                        } else {
+                            setDestination(result, suggested: true)
+                        }
                     }
                 }
                 if let window = prefill.window {
@@ -570,8 +605,18 @@ struct TripEditorSheet: View {
     }
 
     private func save() {
+        // Flights, drives and stays are fixed dates; ask before leaving them behind.
+        if let trip, draft.hasDates, let oldStart = trip.start, oldStart != draft.start, trip.datedBookingCount > 0 {
+            pendingMove = oldStart.days(until: draft.start)
+        } else {
+            commit(movingBookingsBy: 0)
+        }
+    }
+
+    private func commit(movingBookingsBy days: Int) {
         let target = trip ?? app.repository.newTrip(title: draft.title)
         draft.apply(to: target)
+        app.repository.moveBookings(of: target, byDays: days)
         if isNew, target.status == .planning, !draft.hasDates {
             target.status = .idea
         }
@@ -583,8 +628,35 @@ struct TripEditorSheet: View {
         }
         app.repository.trySave()
         if !plannedPlaces.isEmpty { locate(plannedPlaces) }
-        if isNew { app.selectedTripID = target.id }
+        if target.destinationLatitude == nil, !draft.destinationName.trimmingCharacters(in: .whitespaces).isEmpty {
+            locateDestination(of: target)
+        }
         dismiss()
+        if isNew { app.openTrip(target.id) }
+    }
+
+    /// Looks up a typed destination after saving, for the map, weather, nonstop filter and drive time.
+    private func locateDestination(of trip: Trip) {
+        let name = draft.destinationName
+        let repository = app.repository
+        Task {
+            guard let result = await firstPlace(name), !trip.isDeleted, trip.destinationName == name,
+                  trip.destinationLatitude == nil else { return }
+            trip.destinationLatitude = result.latitude
+            trip.destinationLongitude = result.longitude
+            // The drive to (and from) it was created without a pin.
+            for leg in trip.transports where leg.kind == .drive {
+                if leg.arrivePlace.name == name, !leg.arrivePlace.hasCoordinate {
+                    leg.arrivePlace.latitude = result.latitude
+                    leg.arrivePlace.longitude = result.longitude
+                }
+                if leg.departPlace.name == name, !leg.departPlace.hasCoordinate {
+                    leg.departPlace.latitude = result.latitude
+                    leg.departPlace.longitude = result.longitude
+                }
+            }
+            repository.trySave()
+        }
     }
 
     /// A pick's book-ahead lead time becomes a reminder ("Book: campsite on

@@ -57,6 +57,10 @@ public final class Repository {
                 householdChanged = true
             }
         }
+        if isLocalEdit {
+            // New household records keep the timestamp they were created with (seeds are "old").
+            for case let record as any HouseholdRecord in context.changedModelsArray { record.modifiedAt = now }
+        }
         for model in context.deletedModelsArray {
             if let trip = model as? Trip {
                 deletedTripIDs.insert(trip.id)
@@ -77,8 +81,13 @@ public final class Repository {
             guard let record = model as? any SyncIdentifiable, let zone = record.syncZone else { continue }
             recordChanges.append(RecordChange(recordType: type(of: record).syncRecordType, id: record.id, zone: zone, isDeletion: false))
         }
-        for model in context.deletedModelsArray {
-            guard let record = model as? any SyncIdentifiable, let zone = record.syncZone else { continue }
+        // Deleting a list takes its items with it, and those deletes have to sync too.
+        let deleted: [any PersistentModel] = context.deletedModelsArray
+            + context.deletedModelsArray.compactMap { $0 as? PackingList }.flatMap(\.items)
+        var deletedIDs = Set<UUID>()
+        for model in deleted {
+            guard let record = model as? any SyncIdentifiable, let zone = record.syncZone,
+                  deletedIDs.insert(record.id).inserted else { continue }
             recordChanges.append(RecordChange(recordType: type(of: record).syncRecordType, id: record.id, zone: zone, isDeletion: true))
         }
         // Parents touched by a child edit (modifiedAt bump) must be sent too.
@@ -161,6 +170,8 @@ public final class Repository {
             newLeg.computedAt = leg.computedAt
             newLeg.manualDurationSeconds = leg.manualDurationSeconds
             newLeg.routeNotes = leg.routeNotes
+            newLeg.notes = leg.notes
+            newLeg.connections = leg.connections
             newLeg.assigneeIDs = leg.assigneeIDs
             newLeg.responsibleID = leg.responsibleID
             newLeg.trip = copy
@@ -178,6 +189,7 @@ public final class Repository {
             newStay.rooms = stay.rooms
             newStay.notes = stay.notes
             newStay.assigneeIDs = stay.assigneeIDs
+            newStay.responsibleID = stay.responsibleID
             newStay.trip = copy
         }
         for place in source.places where place.status != .skipped {
@@ -199,6 +211,7 @@ public final class Repository {
             newPlace.orderInDay = place.orderInDay
             newPlace.isMustDo = place.isMustDo
             newPlace.assigneeIDs = place.assigneeIDs
+            newPlace.responsibleID = place.responsibleID
             newPlace.trip = copy
         }
         for item in source.itineraryItems {
@@ -355,10 +368,14 @@ public final class Repository {
     // MARK: Household
 
     public func householdSettings() -> HouseholdSettings {
-        if let existing = try? context.fetch(FetchDescriptor<HouseholdSettings>()).first {
+        // Oldest first, so every screen agrees until duplicates are merged.
+        let descriptor = FetchDescriptor<HouseholdSettings>(sortBy: [SortDescriptor(\.createdAt)])
+        if let existing = try? context.fetch(descriptor).first {
             return existing
         }
         let settings = HouseholdSettings()
+        settings.id = StableID.uuid("household-settings")
+        settings.modifiedAt = StableID.seededAt
         context.insert(settings)
         return settings
     }
@@ -366,6 +383,121 @@ public final class Repository {
     public func travelers() -> [Traveler] {
         let descriptor = FetchDescriptor<Traveler>(sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)])
         return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Merges household records two devices created separately before their first sync: one settings
+    /// record, one copy of each built-in template. Returns true if anything was merged.
+    @discardableResult
+    public func mergeDuplicateHouseholdRecords() -> Bool {
+        var merged = false
+        let settings = ((try? context.fetch(FetchDescriptor<HouseholdSettings>())) ?? [])
+            .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        if let keep = settings.first, settings.count > 1 {
+            // Most recently edited values win; blanks never overwrite anything.
+            for other in settings.dropFirst().sorted(by: { $0.modifiedAt < $1.modifiedAt }) {
+                let newer = other.modifiedAt > keep.modifiedAt
+                if !other.homeAddress.isEmpty, newer || keep.homeAddress.isEmpty {
+                    keep.homeAddress = other.homeAddress
+                    keep.homeLatitude = other.homeLatitude
+                    keep.homeLongitude = other.homeLongitude
+                }
+                if !other.homeAirports.isEmpty, newer || keep.homeAirports.isEmpty { keep.homeAirports = other.homeAirports }
+                if !other.emergencyContactName.isEmpty, newer || keep.emergencyContactName.isEmpty { keep.emergencyContactName = other.emergencyContactName }
+                if !other.emergencyContactPhone.isEmpty, newer || keep.emergencyContactPhone.isEmpty { keep.emergencyContactPhone = other.emergencyContactPhone }
+                keep.hasCompletedOnboarding = keep.hasCompletedOnboarding || other.hasCompletedOnboarding
+                context.delete(other)
+                merged = true
+            }
+        }
+        let templates = ((try? context.fetch(FetchDescriptor<PackingTemplate>())) ?? []).filter { $0.builtInID != nil }
+        for copies in Dictionary(grouping: templates, by: \.builtInID).values where copies.count > 1 {
+            let ordered = copies.sorted { ($0.modifiedAt, $0.id.uuidString) > ($1.modifiedAt, $1.id.uuidString) }
+            for extra in ordered.dropFirst() {
+                context.delete(extra)
+                merged = true
+            }
+        }
+        return merged
+    }
+
+    /// Removes a person everywhere: their Travel IDs, their place on trips, and their assignments.
+    /// An entry assigned only to them keeps that assignment rather than silently becoming "Everyone".
+    public func deleteTraveler(_ traveler: Traveler) {
+        let id = traveler.id
+        func without(_ ids: [UUID]) -> [UUID]? {
+            let rest = ids.filter { $0 != id }
+            return rest.count != ids.count && !rest.isEmpty ? rest : nil
+        }
+        for trip in (try? context.fetch(FetchDescriptor<Trip>())) ?? [] where trip.travelerIDs.contains(id) {
+            trip.travelerIDs.removeAll { $0 == id }
+            for leg in trip.transports {
+                if let rest = without(leg.assigneeIDs) { leg.assigneeIDs = rest }
+                if leg.lapInfantTravelerIDs.contains(id) { leg.lapInfantTravelerIDs.removeAll { $0 == id } }
+                if leg.carSeatOnboardTravelerIDs.contains(id) { leg.carSeatOnboardTravelerIDs.removeAll { $0 == id } }
+                if leg.responsibleID == id { leg.responsibleID = nil }
+            }
+            for stay in trip.lodgings {
+                if let rest = without(stay.assigneeIDs) { stay.assigneeIDs = rest }
+                if stay.responsibleID == id { stay.responsibleID = nil }
+            }
+            for place in trip.places {
+                if let rest = without(place.assigneeIDs) { place.assigneeIDs = rest }
+                if place.responsibleID == id { place.responsibleID = nil }
+            }
+            for item in trip.itineraryItems {
+                if let rest = without(item.assigneeIDs) { item.assigneeIDs = rest }
+                if item.responsibleID == id { item.responsibleID = nil }
+            }
+            for item in trip.packingLists.flatMap(\.items) where item.responsibleID == id { item.responsibleID = nil }
+        }
+        for record in (try? context.fetch(FetchDescriptor<TrustedTravelerProgram>())) ?? [] where record.travelerID == id { context.delete(record) }
+        for record in (try? context.fetch(FetchDescriptor<LoyaltyAccount>())) ?? [] where record.travelerID == id { context.delete(record) }
+        for record in (try? context.fetch(FetchDescriptor<PassportInfo>())) ?? [] where record.travelerID == id { context.delete(record) }
+        for record in (try? context.fetch(FetchDescriptor<RedressNumber>())) ?? [] where record.travelerID == id { context.delete(record) }
+        context.delete(traveler)
+    }
+
+    // MARK: Moving a trip
+
+    /// Flights, drives and stays are fixed instants, so they don't follow the trip's dates by
+    /// themselves. This moves them, keeping each one's local clock time across DST changes.
+    public func moveBookings(of trip: Trip, byDays days: Int) {
+        guard days != 0 else { return }
+        func moved(_ date: Date?, _ zone: TimeZone) -> Date? {
+            date.flatMap { Calendar.gregorian(in: zone).date(byAdding: .day, value: days, to: $0) }
+        }
+        for leg in trip.transports {
+            leg.departAt = moved(leg.departAt, leg.departTimeZone)
+            leg.arriveAt = moved(leg.arriveAt, leg.arriveTimeZone)
+        }
+        for stay in trip.lodgings {
+            stay.checkIn = moved(stay.checkIn, stay.timeZone)
+            stay.checkOut = moved(stay.checkOut, stay.timeZone)
+            stay.freeCancellationUntil = moved(stay.freeCancellationUntil, stay.timeZone)
+        }
+        for place in trip.places where place.etaAtPlace != nil {
+            place.etaAtPlace = moved(place.etaAtPlace, trip.timeZone)
+        }
+        for reminder in trip.reminders where reminder.kind == .bookBy && !reminder.isDone {
+            reminder.fireAt = moved(reminder.fireAt, .current) ?? reminder.fireAt
+        }
+    }
+}
+
+extension Trip {
+    /// How many flights, drives and stays have fixed dates.
+    public var datedBookingCount: Int {
+        transports.count { $0.departAt != nil } + lodgings.count { $0.checkIn != nil }
+    }
+
+    /// What the bookings add up to, per currency, largest first.
+    public var bookedCosts: [(currencyCode: String, total: Decimal)] {
+        var totals: [String: Decimal] = [:]
+        for leg in transports { if let cost = leg.cost { totals[leg.currencyCode, default: 0] += cost } }
+        for stay in lodgings { if let cost = stay.cost { totals[stay.currencyCode, default: 0] += cost } }
+        return totals.filter { $0.value > 0 }
+            .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+            .map { (currencyCode: $0.key, total: $0.value) }
     }
 }
 

@@ -10,6 +10,7 @@ struct TripMapView: View {
     let model: TripDetailModel
 
     @Environment(AppModel.self) private var app
+    @Environment(\.isTripReadOnly) private var isReadOnly
     @State private var dayFilter: Int?
     @State private var position: MapCameraPosition = .automatic
 
@@ -105,16 +106,20 @@ struct TripMapView: View {
                 ForEach(options) { place in
                     placeRow(place)
                         .swipeActions(edge: .leading) {
-                            Button("Make it a stop", systemImage: "mappin") {
-                                app.repository.makeStop(place)
-                                app.repository.trySave()
+                            if !isReadOnly {
+                                Button("Make it a stop", systemImage: "mappin") {
+                                    app.repository.makeStop(place)
+                                    app.repository.trySave()
+                                }
+                                .tint(.green)
                             }
-                            .tint(.green)
                         }
                         .swipeActions(edge: .trailing) {
-                            Button("Not for us", systemImage: "hand.thumbsdown") {
-                                place.status = .skipped
-                                app.repository.trySave()
+                            if !isReadOnly {
+                                Button("Not for us", systemImage: "hand.thumbsdown") {
+                                    place.status = .skipped
+                                    app.repository.trySave()
+                                }
                             }
                         }
                 }

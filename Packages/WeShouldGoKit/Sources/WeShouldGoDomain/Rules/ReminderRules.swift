@@ -13,11 +13,16 @@ public struct PlannedReminder: Hashable, Sendable {
     public var travelerID: UUID?
     public var relatedRecordID: UUID?
     public var assigneeIDs: [UUID]
+    /// The ideal time already passed, so `fireAt` is just "soon". An existing reminder keeps its
+    /// time; otherwise every re-plan would push it back and it would never fire (or fire again).
+    public var isCatchUp: Bool
 
     public init(
         ruleKey: String, kind: ReminderKind, fireAt: Date, message: String, isTimeSensitive: Bool = false,
-        tripID: UUID? = nil, travelerID: UUID? = nil, relatedRecordID: UUID? = nil, assigneeIDs: [UUID] = []
+        tripID: UUID? = nil, travelerID: UUID? = nil, relatedRecordID: UUID? = nil, assigneeIDs: [UUID] = [],
+        isCatchUp: Bool = false
     ) {
+        self.isCatchUp = isCatchUp
         self.ruleKey = ruleKey
         self.kind = kind
         self.fireAt = fireAt
@@ -116,8 +121,10 @@ public struct ReminderSnapshot: Hashable, Sendable, Identifiable {
     public var fireAt: Date
     public var isDone: Bool
     public var assigneeIDs: [UUID]
+    public var kind: ReminderKind
 
-    public init(id: UUID, fireAt: Date, isDone: Bool, assigneeIDs: [UUID]) {
+    public init(id: UUID, fireAt: Date, isDone: Bool, assigneeIDs: [UUID], kind: ReminderKind = .custom) {
+        self.kind = kind
         self.id = id
         self.fireAt = fireAt
         self.isDone = isDone
@@ -130,9 +137,13 @@ public struct ReminderSnapshot: Hashable, Sendable, Identifiable {
 public enum ReminderSelection {
     public static let defaultLimit = 50
 
-    public static func toSchedule(_ reminders: [ReminderSnapshot], now: Date, me: UUID?, limit: Int = defaultLimit) -> [ReminderSnapshot] {
+    /// `disabledKinds` is this device's choice, so it filters here. It must not change the synced
+    /// records: two devices with different switches would keep deleting and re-creating them.
+    public static func toSchedule(
+        _ reminders: [ReminderSnapshot], now: Date, me: UUID?, disabledKinds: Set<ReminderKind> = [], limit: Int = defaultLimit
+    ) -> [ReminderSnapshot] {
         reminders
-            .filter { !$0.isDone && $0.fireAt > now }
+            .filter { !$0.isDone && $0.fireAt > now && !disabledKinds.contains($0.kind) }
             .filter { reminder in
                 guard let me else { return true }
                 return reminder.assigneeIDs.isEmpty || reminder.assigneeIDs.contains(me)
@@ -149,7 +160,18 @@ extension Repository {
     @discardableResult
     public func reconcileAutomaticReminders(_ planned: [PlannedReminder], scope: [Reminder], trip: Trip? = nil) -> Bool {
         var changed = false
-        let existing = Dictionary(scope.filter(\.isAutomatic).compactMap { reminder in reminder.ruleKey.map { ($0, reminder) } }, uniquingKeysWith: { first, _ in first })
+        // One reminder per rule. Extras come from two devices planning before they synced.
+        var existing: [String: Reminder] = [:]
+        for reminder in scope.filter(\.isAutomatic).sorted(by: { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }) {
+            guard let key = reminder.ruleKey else { continue }
+            if let kept = existing[key] {
+                if reminder.isDone, !kept.isDone { kept.isDone = true }
+                context.delete(reminder)
+                changed = true
+            } else {
+                existing[key] = reminder
+            }
+        }
         let wanted = Dictionary(planned.map { ($0.ruleKey, $0) }, uniquingKeysWith: { first, _ in first })
 
         for (key, reminder) in existing where wanted[key] == nil {
@@ -164,11 +186,12 @@ extension Repository {
                 reminder = Reminder(kind: plan.kind, fireAt: plan.fireAt, message: plan.message)
                 reminder.isAutomatic = true
                 reminder.ruleKey = key
+                reminder.id = StableID.uuid("reminder:\(key)")
                 context.insert(reminder)
                 reminder.trip = trip
                 changed = true
             }
-            if reminder.fireAt != plan.fireAt { reminder.fireAt = plan.fireAt; changed = true }
+            if Self.shouldMove(reminder, to: plan) { reminder.fireAt = plan.fireAt; changed = true }
             if reminder.message != plan.message { reminder.message = plan.message; changed = true }
             if reminder.isTimeSensitive != plan.isTimeSensitive { reminder.isTimeSensitive = plan.isTimeSensitive; changed = true }
             if reminder.assigneeIDs != plan.assigneeIDs { reminder.assigneeIDs = plan.assigneeIDs; changed = true }
@@ -176,5 +199,16 @@ extension Repository {
             if reminder.relatedRecordID != plan.relatedRecordID { reminder.relatedRecordID = plan.relatedRecordID; changed = true }
         }
         return changed
+    }
+
+    /// Document reminders mean "9 AM that day" wherever the device is. Two family members in
+    /// different time zones would otherwise keep correcting each other through iCloud.
+    private static func shouldMove(_ reminder: Reminder, to plan: PlannedReminder) -> Bool {
+        if plan.isCatchUp, reminder.fireAt <= plan.fireAt { return false }
+        let difference = abs(reminder.fireAt.timeIntervalSince(plan.fireAt))
+        switch plan.kind {
+        case .trustedTravelerRenewal, .passportRenewal, .loyaltyExpiry: return difference >= 20 * 3600
+        default: return difference > 0
+        }
     }
 }

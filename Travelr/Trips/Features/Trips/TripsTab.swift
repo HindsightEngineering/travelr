@@ -6,13 +6,20 @@ import WeShouldGoDomain
 struct TripsTab: View {
     @Environment(AppModel.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var path: [UUID] = []
 
     var body: some View {
         @Bindable var app = app
         Group {
             if sizeClass == .compact {
-                NavigationStack {
+                NavigationStack(path: $path) {
                     TripListView(usesSelection: false)
+                }
+                // The iPhone stack has no selection, so "open this trip" becomes a push.
+                .onChange(of: app.selectedTripID, initial: true) { _, id in
+                    guard let id else { return }
+                    app.selectedTripID = nil
+                    if path != [id] { path = [id] }
                 }
             } else {
                 NavigationSplitView {
@@ -29,6 +36,13 @@ struct TripsTab: View {
                     }
                 }
             }
+        }
+        .onChange(of: sizeClass) { _, size in
+            // Keep the open trip when an iPad window grows from compact to regular.
+            // (Shrinking is handled by the stack's own `initial: true` above.)
+            guard size != .compact else { return }
+            if let id = path.last { app.selectedTripID = id }
+            path = []
         }
         .sheet(isPresented: $app.isShowingNewTrip) {
             TripEditorSheet(trip: nil)

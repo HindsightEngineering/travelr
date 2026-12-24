@@ -39,14 +39,18 @@ public enum WeShouldGoSchema {
         return try ModelContainer(for: Schema(models), configurations: configurations)
     }
 
-    /// Complete file protection for the Travel IDs store and its journal files (spec §4).
+    /// Encrypts the Travel IDs store until the first unlock after a restart.
+    ///
+    /// Not `.complete`: iCloud pushes wake the app while the phone is locked, and a `.complete`
+    /// store can't be opened then, which would crash it at launch. (`path()` percent-encodes, so
+    /// this never matched "Application Support" and silently did nothing before.)
     public static func protect(_ storeURL: URL) {
         #if os(iOS)
         let manager = FileManager.default
         for suffix in ["", "-wal", "-shm"] {
-            let path = storeURL.path() + suffix
+            let path = storeURL.path(percentEncoded: false) + suffix
             if manager.fileExists(atPath: path) {
-                try? manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: path)
+                try? manager.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: path)
             }
         }
         #endif

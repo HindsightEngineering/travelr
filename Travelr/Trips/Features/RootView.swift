@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import WeShouldGoDomain
 
@@ -59,14 +60,16 @@ struct TripPlannerChrome: ViewModifier {
             .tabBarMinimizeBehavior(.onScrollDown)
             // "Up next" while a trip is in progress, like the Music mini-player (spec §8.2).
             .modifier(UpNextAccessory(upNext: upNext) { trip in
-                app.selectedTab = .trips
-                app.selectedTripID = trip.id
+                app.openTrip(trip.id)
             })
             #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     app.didBecomeActive()
                     upNext = app.upNext()
+                } else if phase == .background {
+                    // The undo toast is gone with the app; don't let a deleted trip come back.
+                    app.commitPendingDeletion()
                 }
             }
             .task {

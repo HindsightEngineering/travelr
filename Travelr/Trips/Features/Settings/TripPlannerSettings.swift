@@ -12,7 +12,13 @@ struct HomeSection: View {
     var body: some View {
         Section {
             HStack {
-                TextField("Home address", text: $settings.homeAddress, axis: .vertical)
+                TextField("Home address", text: Binding(get: { settings.homeAddress }, set: { newValue in
+                    guard newValue != settings.homeAddress else { return }
+                    settings.homeAddress = newValue
+                    // The old pin belongs to the old address; it's looked up again on save.
+                    settings.homeLatitude = nil
+                    settings.homeLongitude = nil
+                }), axis: .vertical)
                     .textContentType(.fullStreetAddress)
                 PlaceSearchButton(title: "Find", initialQuery: settings.homeAddress) { result in
                     settings.homeAddress = result.address.isEmpty ? result.name : result.address
@@ -21,11 +27,7 @@ struct HomeSection: View {
                 }
                 .labelStyle(.iconOnly)
             }
-            TextField("Home airports (e.g. SAN, LAX)", text: Binding(
-                get: { settings.homeAirports.joined(separator: ", ") },
-                set: { settings.homeAirports = $0.uppercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-            ))
-            .autocorrectionDisabled()
+            AirportCodesField(title: "Home airports (e.g. SAN, LAX)", codes: $settings.homeAirports)
         } header: {
             Text("Home")
         } footer: {
@@ -37,7 +39,8 @@ struct HomeSection: View {
 /// Per-kind switches for automatic reminders (spec §6.2: "user can disable per type"). Device-local.
 struct ReminderSettingsSection: View {
     @Environment(AppModel.self) private var app
-    @AppStorage(ReminderCoordinator.disabledKindsKey) private var disabledStorage = ""
+    /// Saved as an array. (`@AppStorage` with the same key wrote a string over it, which undid every switch.)
+    @State private var disabled: Set<String> = []
 
     private static let kinds: [(ReminderKind, LocalizedStringKey)] = [
         (.checkIn, "Flight check-in opens"),
@@ -54,10 +57,8 @@ struct ReminderSettingsSection: View {
                 Toggle(title, isOn: Binding(
                     get: { !disabled.contains(kind.rawValue) },
                     set: { isOn in
-                        var set = disabled
-                        if isOn { set.remove(kind.rawValue) } else { set.insert(kind.rawValue) }
-                        UserDefaults.standard.set(Array(set), forKey: ReminderCoordinator.disabledKindsKey)
-                        disabledStorage = set.sorted().joined(separator: ",")
+                        if isOn { disabled.remove(kind.rawValue) } else { disabled.insert(kind.rawValue) }
+                        UserDefaults.standard.set(disabled.sorted(), forKey: ReminderCoordinator.disabledKindsKey)
                         app.reminders.scheduleReplan()
                     }
                 ))
@@ -65,12 +66,9 @@ struct ReminderSettingsSection: View {
         } header: {
             Text("Reminders")
         } footer: {
-            Text("Reminder text never includes ID numbers.")
+            Text("For notifications on this device. Reminder text never includes ID numbers.")
         }
-    }
-
-    private var disabled: Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: ReminderCoordinator.disabledKindsKey) ?? [])
+        .onAppear { disabled = Set(UserDefaults.standard.stringArray(forKey: ReminderCoordinator.disabledKindsKey) ?? []) }
     }
 }
 
@@ -88,6 +86,8 @@ struct CalendarOverlaySettings: View {
                         set: { isOn in
                             if chosen.isEmpty { chosen = Set(app.calendarOverlay.calendars.map(\.calendarIdentifier)) }
                             if isOn { chosen.insert(calendar.calendarIdentifier) } else { chosen.remove(calendar.calendarIdentifier) }
+                            // An empty set means "all", so remember that none were wanted.
+                            if chosen.isEmpty { chosen = [CalendarOverlay.noCalendars] }
                             app.calendarOverlay.setChosen(chosen)
                         }
                     )) {
@@ -126,9 +126,10 @@ struct TripPlannerSettingsSections: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Query(sort: [SortDescriptor(\Traveler.sortOrder)]) private var travelers: [Traveler]
-    @Query private var settingsRecords: [HouseholdSettings]
+    @Query(sort: [SortDescriptor(\HouseholdSettings.createdAt)]) private var settingsRecords: [HouseholdSettings]
     @AppStorage(DeviceSettingsKey.meTravelerID) private var meStorage = ""
     @AppStorage(DeviceSettingsKey.hasCompletedOnboarding) private var hasCompletedOnboarding = true
+    @AppStorage(Biometrics.requireKey) private var requiresFaceID = true
 
     var body: some View {
         Group {
@@ -154,8 +155,19 @@ struct TripPlannerSettingsSections: View {
 
             Section {
                 Toggle("Require Face ID for Travel IDs", isOn: Binding(
-                    get: { Biometrics.isRequired },
-                    set: { UserDefaults.standard.set($0, forKey: Biometrics.requireKey) }
+                    get: { requiresFaceID },
+                    set: { isOn in
+                        if isOn {
+                            requiresFaceID = true
+                        } else {
+                            // Turning the lock off takes the same check as opening it.
+                            Task {
+                                if await Biometrics.authenticate(reason: String(localized: "Turn off Face ID for Travel IDs")) {
+                                    requiresFaceID = false
+                                }
+                            }
+                        }
+                    }
                 ))
             } header: {
                 Text("Privacy")
@@ -194,6 +206,7 @@ struct TripPlannerSettingsSections: View {
         }
         .onDisappear {
             app.repository.trySave()
+            app.locateHomeIfNeeded()
         }
     }
 }

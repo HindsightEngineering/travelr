@@ -112,6 +112,7 @@ struct SpreadsheetTests {
         ("Spring", [3, 4, 5]),
         ("winter", [1, 2, 12]),
         ("late February", [2]),
+        ("1 June - 10 July", [6, 7]),
         ("June to August", [6, 7, 8]),
         ("Year-round", Array(1...12)),
         ("", []),
@@ -122,7 +123,7 @@ struct SpreadsheetTests {
 
     @Test func parsesTripTypes() {
         #expect(TripRowMapper.parseTypes("Beach, Road Trip") == [.beach, .roadTrip])
-        #expect(TripRowMapper.parseTypes("hiking / hot springs") == [.backpacking, .hotSprings])
+        #expect(TripRowMapper.parseTypes("hiking / hot springs") == [.hiking, .hotSprings])
         #expect(TripRowMapper.parseTypes("Skiing") == [.snow])
         #expect(TripRowMapper.parseTypes("museum") == [])
     }
@@ -291,7 +292,10 @@ struct AppRouterTests {
 
     @Test func deepLinksOpenScreens() {
         let router = AppRouter()
+        // "Trip Ideas" in Shortcuts: the idea list, not the planner.
         router.handle(URL(string: "travelr://trips")!)
+        #expect(router.selectedTab == .ideas)
+        router.handle(URL(string: "travelr://plan")!)
         #expect(router.selectedTab == .trips)
 
         router.showSettings = true
@@ -313,7 +317,7 @@ private func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
 struct CuratedSelectionTests {
 
     private func pick(_ name: String,
-                      mode: TravelMode = .drive,
+                      mode: Travelr.TravelMode = .drive,
                       days: ClosedRange<Int> = 2...4,
                       bookAhead: Int = 0,
                       minKidAge: Int = 0,
@@ -415,6 +419,10 @@ struct CuratedSelectionTests {
     @Test func firstSaturdayRollsToNextYear() {
         #expect(RecommendationEngine.firstSaturday(ofMonth: 12, onOrAfter: day(2026, 12, 3)) == day(2026, 12, 5))
         #expect(RecommendationEngine.firstSaturday(ofMonth: 11, onOrAfter: day(2026, 12, 3)) == day(2027, 11, 6))
+        // Late in the month there's still a Saturday left this year...
+        #expect(RecommendationEngine.firstSaturday(ofMonth: 12, onOrAfter: day(2026, 12, 24)) == day(2026, 12, 26))
+        // ...until there isn't.
+        #expect(RecommendationEngine.firstSaturday(ofMonth: 12, onOrAfter: day(2026, 12, 27)) == day(2027, 12, 4))
     }
 
     @Test func comfortFilter() {
@@ -731,5 +739,50 @@ struct DescribedTimingTests {
         let timing = PlanBridge.timing(from: nil, destination: pick, today: day(2026, 12, 3))
         #expect(timing.start == day(2027, 1, 2))
         #expect(timing.nights == 2)                    // 2–3 day trip → 3 days → 2 nights
+    }
+}
+
+// MARK: - Pasted lists and form helpers
+
+struct PastedListTests {
+
+    @Test func bulletsNumbersAndBoxesAreStripped() {
+        let text = """
+            • Zion — go in spring
+            2. Lost Coast Trail
+
+            3) Joshua Tree
+            - [ ] Catalina
+            49er Trail
+            4.5 mile loop at Torrey Pines
+            """
+        #expect(TripImportManager.listLines(in: text) == [
+            "Zion — go in spring", "Lost Coast Trail", "Joshua Tree", "Catalina",
+            "49er Trail", "4.5 mile loop at Torrey Pines",
+        ])
+    }
+
+    @Test func blankPasteFindsNothing() async {
+        await #expect(throws: (any Error).self) { try await TripImportManager.importText(" \n • \n") }
+    }
+
+    @Test func everyLineBecomesAnIdeaWithoutTheModel() async throws {
+        guard !AITripAnalyzer.isAvailable else { return }
+        let text = (1...25).map { "Place \($0) — note \($0)" }.joined(separator: "\n")
+        let ideas = try await TripImportManager.importText(text)
+        #expect(ideas.count == 25)
+        #expect(ideas[0].destination.name == "Place 1")
+        #expect(ideas[0].destination.summary == "Place 1 — note 1")
+        #expect(ideas.count(where: { $0.needsReview }) == 25)
+    }
+
+    @Test func importSummaryCountsDuplicates() {
+        #expect(TripImportCoordinator.summary(added: 1, skipped: 0) == "1 idea added.")
+        #expect(TripImportCoordinator.summary(added: 3, skipped: 1) == "3 ideas added. 1 was already on your list.")
+    }
+
+    @Test func airportCodesAcceptAnySeparator() {
+        #expect(AirportCodesField.parse("san, lax SNA") == ["SAN", "LAX", "SNA"])
+        #expect(AirportCodesField.parse("SAN, ") == ["SAN"])
     }
 }

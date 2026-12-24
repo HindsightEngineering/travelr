@@ -198,7 +198,7 @@ nonisolated enum RecommendationEngine {
                     waiting.append(WaitingPick(destination: dest, neededAge: dest.minKidAge))
                     continue
                 }
-                if dest.minKidAge == 0 && age < 2 { reasons.append("Toddler-friendly") }
+                if dest.minKidAge == 0 && age < 4 { reasons.append("Toddler-friendly") }
             }
 
             // Soft scoring -------------------------------------------------
@@ -262,9 +262,13 @@ nonisolated enum RecommendationEngine {
             var parts = DateComponents(year: candidateYear, month: month, day: 1)
             guard let first = calendar.date(from: parts) else { continue }
             let weekday = calendar.component(.weekday, from: first)   // 1 = Sunday
-            parts.day = 1 + (7 - weekday) % 7
-            if let saturday = calendar.date(from: parts), saturday >= calendar.startOfDay(for: date) {
-                return saturday
+            // Every Saturday counts: on December 24, "December" still means
+            // this weekend, not next year.
+            for day in stride(from: 1 + (7 - weekday) % 7, through: 31, by: 7) {
+                parts.day = day
+                guard let saturday = calendar.date(from: parts),
+                      calendar.component(.month, from: saturday) == month else { break }
+                if saturday >= calendar.startOfDay(for: date) { return saturday }
             }
         }
         return nil
@@ -278,10 +282,10 @@ nonisolated enum RecommendationEngine {
         return firstSaturday(ofMonth: month, onOrAfter: today)
     }
 
-    /// The soonest month (starting from this month) with the given fit.
+    /// The soonest month with the given fit that still has a Saturday left.
     private static func nextMonth(in dest: Destination, fit: MonthFit, after date: Date) -> Int? {
-        let current = Calendar.current.component(.month, from: date)
-        return (0..<12).map { (current - 1 + $0) % 12 + 1 }
-            .first { dest.fit(forMonth: $0) == fit }
+        (1...12).filter { dest.fit(forMonth: $0) == fit }
+            .compactMap { month in firstSaturday(ofMonth: month, onOrAfter: date).map { (month, $0) } }
+            .min { $0.1 < $1.1 }?.0
     }
 }

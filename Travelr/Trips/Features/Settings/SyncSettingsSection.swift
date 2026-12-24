@@ -24,7 +24,7 @@ struct SyncSettingsSection: View {
                 }
                 .disabled(isSyncing)
                 shareButton(sync, zone: .household, title: "Share Family & Templates…",
-                            shareTitle: String(localized: "Our family on We Should Go"))
+                            shareTitle: String(localized: "Our family on Travelr"))
                 shareButton(sync, zone: .travelIDs, title: "Share Travel IDs with a Partner…",
                             shareTitle: String(localized: "Travel IDs"))
                 if let errorMessage {

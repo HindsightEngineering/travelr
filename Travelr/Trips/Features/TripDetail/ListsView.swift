@@ -9,6 +9,7 @@ struct ListsView: View {
     let model: TripDetailModel
 
     @Environment(AppModel.self) private var app
+    @Environment(\.isTripReadOnly) private var isReadOnly
     @Query(sort: [SortDescriptor(\PackingTemplate.sortOrder), SortDescriptor(\PackingTemplate.name)]) private var templates: [PackingTemplate]
     @State private var editingNote: Note?
     @State private var isAddingReminder = false
@@ -20,7 +21,7 @@ struct ListsView: View {
             CollapsibleSection(id: "\(trip.id)-packing", title: "Packing", symbol: "checklist") {
                 ForEach(trip.packingLists.sorted { $0.createdAt < $1.createdAt }) { list in
                     NavigationLink {
-                        PackingListView(list: list, travelers: travelers)
+                        PackingListView(list: list, travelers: travelers, isReadOnly: isReadOnly)
                     } label: {
                         HStack {
                             if let owner = travelers.first(where: { $0.id == list.travelerID }) {
@@ -36,27 +37,31 @@ struct ListsView: View {
                         }
                     }
                     .swipeActions {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            app.context.delete(list)
-                            app.repository.trySave()
-                        }
-                    }
-                }
-                Menu("Start from Template", systemImage: "square.on.square") {
-                    ForEach(templates) { template in
-                        Menu(template.name) {
-                            Button("Family list") { addList(template, for: nil) }
-                            ForEach(travelers) { traveler in
-                                Button("For \(traveler.name)") { addList(template, for: traveler) }
+                        if !isReadOnly {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                app.context.delete(list)
+                                app.repository.trySave()
                             }
                         }
                     }
                 }
-                Button("New Empty List", systemImage: "plus") {
-                    let list = PackingList(name: String(localized: "Packing"))
-                    app.context.insert(list)
-                    list.trip = trip
-                    app.repository.trySave()
+                if !isReadOnly {
+                    Menu("Start from Template", systemImage: "square.on.square") {
+                        ForEach(templates) { template in
+                            Menu(template.name) {
+                                Button("Family list") { addList(template, for: nil) }
+                                ForEach(travelers) { traveler in
+                                    Button("For \(traveler.name)") { addList(template, for: traveler) }
+                                }
+                            }
+                        }
+                    }
+                    Button("New Empty List", systemImage: "plus") {
+                        let list = PackingList(name: String(localized: "Packing"))
+                        app.context.insert(list)
+                        list.trip = trip
+                        app.repository.trySave()
+                    }
                 }
             }
 
@@ -88,14 +93,16 @@ struct ListsView: View {
                 ForEach(upcoming) { reminder in
                     ReminderRow(reminder: reminder)
                         .swipeActions(edge: .leading) {
-                            Button("Done", systemImage: "checkmark") {
-                                reminder.isDone = true
-                                app.repository.trySave()
+                            if !isReadOnly {
+                                Button("Done", systemImage: "checkmark") {
+                                    reminder.isDone = true
+                                    app.repository.trySave()
+                                }
+                                .tint(.green)
                             }
-                            .tint(.green)
                         }
                         .swipeActions {
-                            if !reminder.isAutomatic {
+                            if !reminder.isAutomatic, !isReadOnly {
                                 Button("Delete", systemImage: "trash", role: .destructive) {
                                     app.context.delete(reminder)
                                     app.repository.trySave()
@@ -103,7 +110,9 @@ struct ListsView: View {
                             }
                         }
                 }
-                Button("Add Reminder", systemImage: "bell.badge.plus") { isAddingReminder = true }
+                if !isReadOnly {
+                    Button("Add Reminder", systemImage: "bell.badge.plus") { isAddingReminder = true }
+                }
             }
 
             CollapsibleSection(id: "\(trip.id)-notes", title: "Notes", symbol: "note.text") {
@@ -121,22 +130,32 @@ struct ListsView: View {
                     }
                     .buttonStyle(.plain)
                     .swipeActions {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            app.context.delete(note)
-                            app.repository.trySave()
+                        if !isReadOnly {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                app.context.delete(note)
+                                app.repository.trySave()
+                            }
                         }
                     }
                 }
-                Button("Add Note", systemImage: "square.and.pencil") {
-                    let note = Note(body: "")
-                    app.context.insert(note)
-                    note.trip = trip
-                    editingNote = note
+                if !isReadOnly {
+                    Button("Add Note", systemImage: "square.and.pencil") {
+                        let note = Note(body: "")
+                        app.context.insert(note)
+                        note.trip = trip
+                        editingNote = note
+                    }
                 }
             }
         }
-        .sheet(item: $editingNote, onDismiss: { app.repository.trySave() }) { note in
-            NoteEditor(note: note)
+        .sheet(item: $editingNote, onDismiss: {
+            // A note opened and left blank isn't worth keeping.
+            if !isReadOnly {
+                for note in trip.notes where note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { app.context.delete(note) }
+                app.repository.trySave()
+            }
+        }) { note in
+            NoteEditor(note: note).disabled(isReadOnly)
         }
         .sheet(isPresented: $isAddingReminder) {
             CustomReminderSheet(trip: trip, travelers: travelers)
@@ -172,6 +191,7 @@ struct ListsView: View {
 struct PackingListView: View {
     @Bindable var list: PackingList
     let travelers: [Traveler]
+    var isReadOnly = false
 
     @Environment(AppModel.self) private var app
     @State private var newItemName = ""
@@ -214,6 +234,7 @@ struct PackingListView: View {
                 }
             }
         }
+        .disabled(isReadOnly)
         .navigationTitle(list.name)
         .sensoryFeedback(.selection, trigger: checkCount)
         .onDisappear { app.repository.trySave() }

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 import SwiftData
@@ -25,6 +26,16 @@ final class AppModel {
         set { AppRouter.shared.showSettings = newValue }
     }
     var isShowingNewTrip = false
+
+    /// Shows a trip from anywhere (a new trip, a widget, a notification),
+    /// closing whatever sheet is in the way.
+    func openTrip(_ id: UUID) {
+        AppRouter.shared.showQuickAdd = false
+        AppRouter.shared.showSettings = false
+        selectedTab = .trips
+        selectedTripID = id
+    }
+
     /// Handed to the next New Trip sheet (e.g. from the nonstop explorer).
     var newTripPrefill: TripPrefill?
     /// Trips hidden while their Undo toast is showing (spec §5.1: undo instead of confirm).
@@ -47,6 +58,7 @@ final class AppModel {
         widgets.write()
         reminders.scheduleReplan()
         #if os(iOS)
+        Task { await DriveLiveActivity.endFinished() }
         DriveLiveActivity.autoStartIfDue(trips: (try? context.fetch(FetchDescriptor<Trip>())) ?? [])
         #endif
     }
@@ -131,7 +143,7 @@ final class AppModel {
         deletionTask?.cancel()
         guard let pending = pendingDeletion else { return }
         pendingDeletion = nil
-        let ids = pending.tripIDs
+        let ids = Array(pending.tripIDs)
         let descriptor = FetchDescriptor<Trip>(predicate: #Predicate { ids.contains($0.id) })
         for trip in (try? context.fetch(descriptor)) ?? [] {
             repository.delete(trip)
@@ -151,21 +163,45 @@ final class AppModel {
         repository.travelers()
     }
 
+    // MARK: Home
+
+    /// Places a typed home address on the map, so drives and the Finder's distance check work
+    /// even when it wasn't picked from Maps.
+    func locateHomeIfNeeded() {
+        let home = repository.householdSettings()
+        let address = home.homeAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard home.homeLatitude == nil, !address.isEmpty else { return }
+        Task {
+            guard let place = await PlaceLookup.locate(address),
+                  home.homeLatitude == nil, home.homeAddress.trimmingCharacters(in: .whitespacesAndNewlines) == address else { return }
+            home.homeLatitude = place.coordinate.latitude
+            home.homeLongitude = place.coordinate.longitude
+            repository.trySave()
+        }
+    }
+
     // MARK: Seeding
 
-    /// Adds any built-in packing templates the household doesn't have yet. Never overwrites edits.
+    private static let seededTemplatesKey = "device.seededTemplateIDs"
+
+    /// Adds each built-in packing template once. Never overwrites edits, and never brings back one
+    /// that was deleted. Every device gives a template the same ID, so sync doesn't double them.
     func seedReferenceDataIfNeeded() {
         guard let pack = try? ReferencePack.packingTemplates() else { return }
         let existing = (try? context.fetch(FetchDescriptor<PackingTemplate>())) ?? []
-        let existingIDs = Set(existing.compactMap(\.builtInID))
+        let seeded = Set(UserDefaults.standard.stringArray(forKey: Self.seededTemplatesKey) ?? [])
+        let existingIDs = Set(existing.compactMap(\.builtInID)).union(seeded)
         for (index, template) in pack.templates.enumerated() where !existingIDs.contains(template.id) {
             let items = template.items.map {
                 TemplateItem(name: $0.name, category: $0.category, quantity: $0.quantity, scale: PackingScale(rawValue: $0.scale) ?? .fixed)
             }
             let model = PackingTemplate(name: template.name, symbolName: template.symbol, items: items, builtInID: template.id)
+            model.id = StableID.uuid("template:\(template.id)")
+            model.modifiedAt = StableID.seededAt
             model.sortOrder = index
             context.insert(model)
         }
+        UserDefaults.standard.set(existingIDs.union(pack.templates.map(\.id)).sorted(), forKey: Self.seededTemplatesKey)
         repository.trySave()
     }
 

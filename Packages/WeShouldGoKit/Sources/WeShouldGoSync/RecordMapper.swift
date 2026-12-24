@@ -10,6 +10,7 @@ public struct SyncType: Sendable {
     public let order: Int
     let fetch: @MainActor (UUID, ModelContext) -> (any SyncMappable)?
     let make: @MainActor (UUID, ModelContext) -> any SyncMappable
+    let fetchAll: @MainActor (ModelContext) -> [any SyncMappable]
 }
 
 @MainActor
@@ -25,7 +26,7 @@ public enum SyncRegistry {
             let model = M(syncID: id)
             context.insert(model)
             return model
-        })
+        }, fetchAll: { context in (try? context.fetch(FetchDescriptor<M>())) ?? [] })
     }
 
     public static let all: [SyncType] = [
